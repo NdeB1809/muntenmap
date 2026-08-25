@@ -1,0 +1,95 @@
+// Service worker: maakt de app offline bruikbaar.
+//
+// SHELL_CACHE  de app zelf plus de catalogus en de vlaggen - klein, wordt bij
+//              installatie volledig opgehaald.
+// IMAGE_CACHE  muntafbeeldingen - worden gecachet zodra je ze bekijkt, of in een
+//              keer via 'Alles offline beschikbaar maken' in het scherm Meer.
+//
+// Verhoog VERSION bij elke wijziging aan de app; oude caches worden dan opgeruimd.
+
+const VERSION = 'v2';
+const SHELL_CACHE = `muntenmap-shell-${VERSION}`;
+const IMAGE_CACHE = 'muntenmap-images';
+
+const SHELL = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'css/app.css',
+  'js/app.js',
+  'js/catalog.js',
+  'js/db.js',
+  'js/photo.js',
+  'js/ui.js',
+  'js/views/album.js',
+  'js/views/detail.js',
+  'js/views/instellingen.js',
+  'js/views/stats.js',
+  'js/views/zoek.js',
+  'data/coins.json',
+  'data/aliases.json',
+  'img/icon/icon.svg',
+];
+
+const FLAGS = ['ad', 'at', 'be', 'bg', 'cy', 'de', 'ee', 'es', 'fi', 'fr', 'gr', 'hr', 'ie', 'it',
+  'lt', 'lu', 'lv', 'mc', 'mt', 'nl', 'pt', 'si', 'sk', 'sm', 'va'].map((c) => `img/flag/${c}.svg`);
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    await cache.addAll([...SHELL, ...FLAGS]);
+    self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter((k) => k.startsWith('muntenmap-shell-') && k !== SHELL_CACHE)
+      .map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+const isImage = (url) => url.pathname.includes('/img/thumb/') || url.pathname.includes('/img/full/');
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;    // laat ecb.europa.eu-links met rust
+
+  // Navigeren binnen de app: altijd de app shell teruggeven.
+  if (req.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cached = await caches.match('index.html', { cacheName: SHELL_CACHE });
+      if (cached) return cached;
+      try {
+        return await fetch(req);
+      } catch {
+        return new Response('Muntenmap is offline en nog niet geïnstalleerd.', {
+          status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
+    })());
+    return;
+  }
+
+  event.respondWith((async () => {
+    const cached = await caches.match(req, { ignoreSearch: true });
+    if (cached) return cached;
+    try {
+      const res = await fetch(req);
+      if (res.ok) {
+        const cache = await caches.open(isImage(url) ? IMAGE_CACHE : SHELL_CACHE);
+        cache.put(req, res.clone());
+      }
+      return res;
+    } catch (err) {
+      if (isImage(url)) return new Response('', { status: 404 });
+      throw err;
+    }
+  })());
+});

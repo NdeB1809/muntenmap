@@ -1,0 +1,5 @@
+# Tekstbestanden altijd met LF in de repo; afbeeldingen binair laten.
+* text=auto eol=lf
+*.webp binary
+*.png binary
+*.jpg binary

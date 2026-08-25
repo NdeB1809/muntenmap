@@ -1,0 +1,136 @@
+# Muntenmap
+
+Een verzamelmap voor 2-euromunten die als app op je telefoon werkt. Alle munten van
+alle 25 uitgevers, met foto en beschrijving, en per munt een vinkje of je hem hebt.
+
+Geen account, geen abonnement, geen server: alles staat op je eigen apparaat.
+
+## Wat erin zit
+
+- **622 munten**: 38 reguliere nationale zijden en 584 herdenkingsmunten (2004 t/m 2025)
+- **25 uitgevers**: 21 eurolanden plus Andorra, Monaco, San Marino en Vaticaanstad
+- Per munt: officiële ECB-foto, wat erop staat, oplage, uitgiftedatum en randschrift
+- Per munt van jou: een vinkje, een eigen foto en een notitie
+- Werkt offline, ook zonder bereik
+
+## De vier schermen
+
+| Scherm | Waarvoor |
+|---|---|
+| **Album** | Bladeren per land, zien welke vakjes nog leeg zijn |
+| **Zoeken** | Het scherm voor onderweg: tik de vlag en het jaartal aan, en je weet meteen of je de munt al hebt |
+| **Voortgang** | Kaart van Europa die inkleurt, totalen en de stand per jaar |
+| **Meer** | Back-up, offline zetten, opslagstatus en bronvermelding |
+
+## Op je telefoon zetten
+
+Open de URL in Safari (iPhone) of Chrome (Android) en kies **Deel → Zet op beginscherm**.
+Daarna start hij als een echte app: schermvullend, en offline bruikbaar.
+
+Tik in het scherm **Meer** op *Alle muntfoto's offline zetten* als je zonder bereik wilt
+kunnen bladeren. Dat is ongeveer 30 MB — doe het op wifi.
+
+## Back-up: belangrijk
+
+Je verzameling staat alleen in de opslag van je browser. Die kan een telefoon in
+uitzonderlijke gevallen opruimen, bijvoorbeeld bij ruimtegebrek. Download daarom af en
+toe een back-up via **Meer → Back-up downloaden** en bewaar dat bestand in OneDrive of
+Google Drive. De app herinnert je eraan na twintig wijzigingen.
+
+## Lokaal draaien
+
+```bash
+python -m http.server 8123
+```
+
+Open daarna `http://localhost:8123`. Op je telefoon in hetzelfde wifi-netwerk:
+`http://<ip-van-je-laptop>:8123`.
+
+De app moet via een webserver draaien; direct openen van `index.html` werkt niet,
+omdat browsers ES-modules en service workers dan blokkeren.
+
+## De catalogus bijwerken
+
+Zodra de ECB een nieuwe jaarpagina publiceert:
+
+```bash
+python tools/scrape_comm.py --from 2004 --to 2027
+python tools/scrape_regular.py
+python tools/build_regular.py
+python tools/build_catalog.py            # past data/nl/ toe
+python tools/build_images.py --urls
+powershell tools/download_images.ps1
+python tools/build_images.py
+python tools/check_completeness.py
+```
+
+Verhoog daarna `VERSION` in `sw.js`, zodat geïnstalleerde apps de nieuwe catalogus ophalen.
+
+### De losse onderdelen
+
+| Bestand | Doet |
+|---|---|
+| `tools/scrape_comm.py` | Leest de ECB-jaarpagina's met herdenkingsmunten |
+| `tools/scrape_regular.py` | Leest de ECB-pagina met nationale zijden |
+| `tools/build_regular.py` | Handgecureerde tabel van de 38 reguliere ontwerpen |
+| `tools/build_catalog.py` | Voegt alles samen tot `data/coins.json` |
+| `tools/build_images.py` | Zet de foto's om naar WebP in twee maten |
+| `tools/download_images.ps1` | Downloadt de foto's (PowerShell, vanwege de Windows-certificaten) |
+| `tools/build_flags.py` | Tekent de vereenvoudigde vlaggen |
+| `tools/build_icons.py` | Maakt de app-iconen |
+| `tools/check_completeness.py` | Vergelijkt de telling met Wikipedia |
+| `tools/translations.py` | Houdt bij welke ECB-teksten nog vertaald moeten worden |
+
+Handgeschreven gegevens staan op precies twee plekken: `tools/build_regular.py` (de 38
+reguliere ontwerpen) en `data/nl/` (de Nederlandse vertalingen). Al het andere komt
+rechtstreeks uit de bron en wordt bij elke run opnieuw opgebouwd.
+
+### De Nederlandse vertalingen
+
+De ECB publiceert alleen in het Engels. De vertalingen staan er los naast in `data/nl/*.json`,
+met als sleutel een vingerafdruk van de brontekst. Dat heeft twee voordelen: de vijf
+gezamenlijke uitgiftes delen dezelfde tekst over 13 tot 19 landen en hoeven maar één keer
+vertaald te worden, en wijzigt de ECB een tekst, dan verandert de vingerafdruk mee en wordt
+de verouderde vertaling niet meer toegepast.
+
+```bash
+python tools/translations.py status
+```
+
+toont hoeveel er vertaald is en wat er nog open staat; `next 50` zet de volgende vijftig
+onvertaalde teksten klaar in `cache/next_batch.json`. Uitgiftedata en oplageteksten worden
+regelgebaseerd vertaald in `build_catalog.py` — de ECB gebruikt daarvoor een klein, vast
+vocabulaire. Het Engelse origineel blijft in de catalogus staan (`titleEn`, `descriptionEn`)
+en is in de app opvraagbaar onderaan elk muntdetail.
+
+### Munt-id's zijn permanent
+
+De `id` van een munt (`nl-2022-35-years-of-the-erasmus-programme`) is de sleutel waar je
+vinkjes, notities en foto's aan hangen. Verander die na publicatie nooit meer. Moet er
+toch iets hernoemd worden, zet dan `"oude-id": "nieuwe-id"` in `data/aliases.json`.
+
+## Bron en verantwoording
+
+Alle muntafbeeldingen, beschrijvingen, oplagecijfers en uitgiftedata komen van de
+[Europese Centrale Bank](https://www.ecb.europa.eu/euro/coins/html/index.en.html).
+De ECB staat vrij hergebruik van deze informatie toe, mits de ECB accuraat als bron
+wordt vermeld — wat in de app zelf gebeurt, in het scherm **Meer** en bij elke munt.
+
+Deze app is niet van de ECB en houdt bewust geen muntwaardes bij.
+
+De vlaggen zijn zelf getekend en bewust vereenvoudigd: op 24 pixels wordt een
+gedetailleerd wapen toch een vlekje.
+
+## Bekende beperkingen
+
+- **2026 ontbreekt.** De ECB had ten tijde van de laatste scrape nog geen jaarpagina voor
+  2026 online. `check_completeness.py` bevestigt dat er verder niets mist: elk verschil met
+  Wikipedia is hoogstens twee munten, precies wat een land in één jaar mag uitgeven.
+- **Vier Vaticaanse munten hebben geen foto**, omdat de ECB daar zelf nog een
+  'coming soon'-plaatje toont. Ze staan wel in de catalogus, met de melding
+  *afbeelding volgt*.
+- **Reguliere munten zijn per ontwerp**, niet per jaartal. Nederland-Willem-Alexander is
+  één vakje, of je er nu een uit 2015 of 2022 hebt.
+- **Muntherkenning via de camera zit er niet in.** Apps als CoinSnap gebruiken daarvoor een
+  getraind AI-model. In plaats daarvan biedt het scherm **Zoeken** een filter op vlag en
+  jaartal, wat in de praktijk sneller is en ook offline werkt.

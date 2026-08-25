@@ -1,0 +1,5 @@
+# Werkbestanden van de scrapers: ruwe ECB-pagina's en gedownloade foto's.
+# Alles hierin is opnieuw op te halen met de scripts in tools/.
+cache/
+__pycache__/
+*.pyc
