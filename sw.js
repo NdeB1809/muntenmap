@@ -7,7 +7,7 @@
 //
 // Verhoog VERSION bij elke wijziging aan de app; oude caches worden dan opgeruimd.
 
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL_CACHE = `muntenmap-shell-${VERSION}`;
 const BULK_CACHE = 'muntenmap-bulk';   // muntfoto's en de tekstlezer
 
@@ -53,9 +53,13 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
+    // Alles opruimen wat niet meer in gebruik is: zowel oude shell-versies als caches
+    // die onder een vroegere naam zijn aangelegd. Zonder dit blijft bijvoorbeeld een
+    // eerdere afbeeldingscache van tientallen MB voorgoed op het toestel staan.
+    const houden = new Set([SHELL_CACHE, BULK_CACHE]);
     const keys = await caches.keys();
     await Promise.all(keys
-      .filter((k) => k.startsWith('muntenmap-shell-') && k !== SHELL_CACHE)
+      .filter((k) => k.startsWith('muntenmap-') && !houden.has(k))
       .map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
