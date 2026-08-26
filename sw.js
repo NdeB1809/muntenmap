@@ -7,7 +7,7 @@
 //
 // Verhoog VERSION bij elke wijziging aan de app; oude caches worden dan opgeruimd.
 
-const VERSION = 'v5';
+const VERSION = 'v6';
 const SHELL_CACHE = `muntenmap-shell-${VERSION}`;
 const BULK_CACHE = 'muntenmap-bulk';   // muntfoto's en de tekstlezer
 

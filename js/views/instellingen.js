@@ -16,6 +16,29 @@ function download(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+/**
+ * Bewaart de back-up. Op een telefoon gaat dat via het deelmenu, zodat je hem in
+ * een tik in OneDrive of Google Drive kunt zetten; downloaden zou het bestand daar
+ * in je Downloads-map laten staan waar je het zelf nog moet verplaatsen.
+ * Op een computer valt het terug op een gewone download.
+ * @returns {Promise<'gedeeld'|'gedownload'|'afgebroken'>}
+ */
+async function bewaar(name, text) {
+  const file = new File([text], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Muntenmap back-up' });
+      return 'gedeeld';
+    } catch (err) {
+      // De gebruiker kan het deelmenu wegtikken; dat is geen fout.
+      if (err && err.name === 'AbortError') return 'afgebroken';
+      // Lukt delen om een andere reden niet, dan alsnog downloaden.
+    }
+  }
+  download(name, text);
+  return 'gedownload';
+}
+
 export async function view(root, setHead) {
   setHead('Meer', 'Back-up en verantwoording');
 
@@ -27,25 +50,38 @@ export async function view(root, setHead) {
     navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(null),
   ]);
 
+  // Kan dit toestel bestanden delen? Dan is het deelmenu handiger dan een download.
+  const kanDelen = !!(navigator.canShare
+    && navigator.canShare({ files: [new File([''], 'x.json', { type: 'application/json' })] }));
+
   // -- back-up
   root.append(el('p', { class: 'section-title', text: 'Back-up' }));
   root.append(el('div', { class: 'card' },
     el('p', { class: 'prose', style: 'margin:0 0 12px',
       html: `Je verzameling staat alleen op dit apparaat. Bewaar het back-upbestand ergens veilig, `
-          + `bijvoorbeeld in OneDrive of Google Drive.<br><br>`
+          + `bijvoorbeeld in OneDrive of Google Drive.`
+          + (kanDelen
+            ? ` Je krijgt het deelmenu van je telefoon, waarin je OneDrive kunt kiezen.`
+            : ` Het bestand wordt naar je downloadmap opgeslagen.`)
+          + `<br><br>`
           + `<b>${owned.size}</b> munten afgevinkt · laatste back-up: <b>${fmtDate(lastExport)}</b>`
           + (changes ? `<br><span style="color:var(--warn)">${changes} wijzigingen sinds die back-up</span>` : '') }),
     el('div', { class: 'btn-row' },
       el('button', {
-        class: 'btn btn-gold btn-wide', type: 'button', text: 'Back-up downloaden',
+        class: 'btn btn-gold btn-wide', type: 'button',
+        text: kanDelen ? 'Back-up opslaan of versturen' : 'Back-up downloaden',
         onclick: async (e) => {
           e.currentTarget.disabled = true;
           try {
             const data = await db.exportBackup();
             const stamp = new Date().toISOString().slice(0, 10);
-            download(`muntenmap-backup-${stamp}.json`, JSON.stringify(data));
+            const hoe = await bewaar(`muntenmap-backup-${stamp}.json`, JSON.stringify(data));
+            if (hoe === 'afgebroken') {
+              toast('Geen back-up gemaakt');
+              return;                       // niets bewaard, dus niet als back-up tellen
+            }
             await db.markExported();
-            toast('Back-up gedownload');
+            toast(hoe === 'gedeeld' ? 'Back-up verstuurd' : 'Back-up gedownload');
             rerender();
           } finally {
             e.currentTarget.disabled = false;
