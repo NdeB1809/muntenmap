@@ -24,19 +24,37 @@ function download(name, text) {
  * @returns {Promise<'gedeeld'|'gedownload'|'afgebroken'>}
  */
 async function bewaar(name, text) {
-  const file = new File([text], name, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  for (const file of shareKandidaten(name, text)) {
     try {
       await navigator.share({ files: [file], title: 'Muntenmap back-up' });
       return 'gedeeld';
     } catch (err) {
-      // De gebruiker kan het deelmenu wegtikken; dat is geen fout.
+      // Het deelmenu wegtikken is geen fout, maar wel een reden om te stoppen.
       if (err && err.name === 'AbortError') return 'afgebroken';
-      // Lukt delen om een andere reden niet, dan alsnog downloaden.
+      // Iets anders ging mis: volgende kandidaat, en anders downloaden.
     }
   }
   download(name, text);
   return 'gedownload';
+}
+
+/**
+ * Welke bestandsvorm mag dit toestel delen?
+ *
+ * Elk platform heeft een eigen lijst met deelbare bestandstypen, en JSON staat daar
+ * niet altijd op — op iOS meestal niet. Platte tekst mag wél overal. De inhoud is in
+ * beide gevallen dezelfde JSON, alleen de naam en het type verschillen; het terugzetten
+ * accepteert daarom ook .txt.
+ */
+function shareKandidaten(name, text) {
+  if (!navigator.canShare) return [];
+  const opties = [
+    new File([text], name, { type: 'application/json' }),
+    new File([text], name.replace(/\.json$/, '.txt'), { type: 'text/plain' }),
+  ];
+  return opties.filter((f) => {
+    try { return navigator.canShare({ files: [f] }); } catch { return false; }
+  });
 }
 
 export async function view(root, setHead) {
@@ -51,8 +69,7 @@ export async function view(root, setHead) {
   ]);
 
   // Kan dit toestel bestanden delen? Dan is het deelmenu handiger dan een download.
-  const kanDelen = !!(navigator.canShare
-    && navigator.canShare({ files: [new File([''], 'x.json', { type: 'application/json' })] }));
+  const kanDelen = shareKandidaten('proef.json', '{}').length > 0;
 
   // -- back-up
   root.append(el('p', { class: 'section-title', text: 'Back-up' }));
@@ -91,7 +108,7 @@ export async function view(root, setHead) {
       el('button', {
         class: 'btn btn-wide', type: 'button', text: 'Back-up terugzetten',
         onclick: () => {
-          const input = el('input', { type: 'file', accept: 'application/json,.json', style: 'display:none' });
+          const input = el('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', style: 'display:none' });
           input.addEventListener('change', async () => {
             const file = input.files && input.files[0];
             input.remove();
