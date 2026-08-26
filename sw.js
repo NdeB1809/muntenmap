@@ -2,14 +2,14 @@
 //
 // SHELL_CACHE  de app zelf plus de catalogus en de vlaggen - klein, wordt bij
 //              installatie volledig opgehaald.
-// IMAGE_CACHE  muntafbeeldingen - worden gecachet zodra je ze bekijkt, of in een
+// BULK_CACHE   muntafbeeldingen en de tekstlezer voor het scannen - worden gecachet zodra je ze bekijkt, of in een
 //              keer via 'Alles offline beschikbaar maken' in het scherm Meer.
 //
 // Verhoog VERSION bij elke wijziging aan de app; oude caches worden dan opgeruimd.
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL_CACHE = `muntenmap-shell-${VERSION}`;
-const IMAGE_CACHE = 'muntenmap-images';
+const BULK_CACHE = 'muntenmap-bulk';   // muntfoto's en de tekstlezer
 
 const SHELL = [
   './',
@@ -20,6 +20,7 @@ const SHELL = [
   'js/catalog.js',
   'js/db.js',
   'js/photo.js',
+  'js/ocr.js',
   'js/ui.js',
   'js/views/album.js',
   'js/views/detail.js',
@@ -52,7 +53,12 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-const isImage = (url) => url.pathname.includes('/img/thumb/') || url.pathname.includes('/img/full/');
+// Groot en zelden gewijzigd: muntfoto's en de tesseract-bestanden. Die gaan naar een
+// cache die niet meegaat in de versiewissel, zodat een app-update geen 9 MB opnieuw
+// laat downloaden.
+const isBulk = (url) => url.pathname.includes('/img/thumb/')
+  || url.pathname.includes('/img/full/')
+  || url.pathname.includes('/vendor/');
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -83,12 +89,12 @@ self.addEventListener('fetch', (event) => {
     try {
       const res = await fetch(req);
       if (res.ok) {
-        const cache = await caches.open(isImage(url) ? IMAGE_CACHE : SHELL_CACHE);
+        const cache = await caches.open(isBulk(url) ? BULK_CACHE : SHELL_CACHE);
         cache.put(req, res.clone());
       }
       return res;
     } catch (err) {
-      if (isImage(url)) return new Response('', { status: 404 });
+      if (isBulk(url)) return new Response('', { status: 404 });
       throw err;
     }
   })());

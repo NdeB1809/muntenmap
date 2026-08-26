@@ -18,7 +18,7 @@ Geen account, geen abonnement, geen server: alles staat op je eigen apparaat.
 | Scherm | Waarvoor |
 |---|---|
 | **Album** | Bladeren per land, zien welke vakjes nog leeg zijn |
-| **Zoeken** | Het scherm voor onderweg: tik de vlag en het jaartal aan, en je weet meteen of je de munt al hebt |
+| **Zoeken** | Het scherm voor onderweg: tik de vlag en het jaartal aan, en je weet meteen of je de munt al hebt. Bovenaan zit een scanner (proef) die de tekst van een foto leest |
 | **Voortgang** | Kaart van Europa die inkleurt, totalen en de stand per jaar |
 | **Meer** | Back-up, offline zetten, opslagstatus en bronvermelding |
 
@@ -131,6 +131,24 @@ gedetailleerd wapen toch een vlekje.
   *afbeelding volgt*.
 - **Reguliere munten zijn per ontwerp**, niet per jaartal. Nederland-Willem-Alexander is
   één vakje, of je er nu een uit 2015 of 2022 hebt.
-- **Muntherkenning via de camera zit er niet in.** Apps als CoinSnap gebruiken daarvoor een
-  getraind AI-model. In plaats daarvan biedt het scherm **Zoeken** een filter op vlag en
-  jaartal, wat in de praktijk sneller is en ook offline werkt.
+- **Muntherkenning naar ontwerp zit er niet in.** Apps als CoinSnap gebruiken daarvoor een
+  getraind AI-model; de beeldzoekdienst van Numista kost €100 activatie plus €100 per maand.
+  Wat er wél in zit is een scanner die de *tekst* van een foto leest (zie hieronder).
+- **De scanner is een proef.** Hij leest met Tesseract het jaartal en de landnaam van een foto
+  en vult daarmee de filters in; hij kijkt niet naar het ontwerp. Op de officiële ECB-plaatjes
+  (540×540, letters van zo'n 12 pixels hoog) raadt hij 2 van de 9 munten goed en gokt hij
+  nooit verkeerd. Op een echte telefoonfoto zijn de letters ruim tien keer groter, wat bij
+  tekstherkenning zwaar meeweegt, dus in de praktijk gaat het waarschijnlijk beter — maar dat
+  is niet gemeten. Griekse en Bulgaarse opschriften kan hij niet lezen: daarvoor zou een
+  extra taalmodule nodig zijn.
+
+  Technisch: op een 2-euromunt staat de landnaam langs de rand van de *binnenschijf*, en die
+  tekst loopt in een cirkel terwijl OCR alleen horizontale regels leest. `js/ocr.js` rolt die
+  band daarom eerst uit naar een rechte strook (poolcoördinaten) en leest daarnaast het
+  middenveld, waar het jaartal meestal recht staat. De vergelijking met de opschriftentabel
+  staat een paar tekenverschillen toe, omdat OCR op munten voorspelbaar struikelt: het splitst
+  woorden ("SLOWEN SKO") en verwart V met W en E met B.
+
+  De tekstlezer (~8 MB) wordt pas gedownload bij het eerste gebruik en daarna bewaard in een
+  cache die een app-update overleeft. Valt de proef bij jou slecht uit, dan zijn `js/ocr.js`,
+  `vendor/tesseract/` en het scanblok in `js/views/zoek.js` samen genoeg om hem te verwijderen.

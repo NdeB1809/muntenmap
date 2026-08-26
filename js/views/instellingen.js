@@ -88,7 +88,7 @@ export async function view(root, setHead) {
       const urls = cat.coins().filter((x) => x.imageUrl)
         .flatMap((x) => [`img/thumb/${x.image}.webp`, `img/full/${x.image}.webp`]);
       try {
-        const cache = await caches.open('muntenmap-images');
+        const cache = await caches.open('muntenmap-bulk');
         let done = 0;
         for (let i = 0; i < urls.length; i += 20) {
           await cache.addAll(urls.slice(i, i + 20));
