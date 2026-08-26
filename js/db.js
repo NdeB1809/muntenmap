@@ -60,11 +60,39 @@ export async function ownedMap() {
   return new Map(rows.map((r) => [r.coinId, r]));
 }
 
-/** Houdt bij hoeveel wijzigingen er zijn sinds de laatste back-up. */
+/**
+ * Houdt bij hoeveel wijzigingen er zijn sinds de laatste back-up, en sinds wanneer.
+ * Dat tweede is nodig omdat iOS de opslag van een app mag opruimen die zeven dagen
+ * niet geopend is: bij weinig wijzigingen telt verstreken tijd zwaarder dan aantal.
+ */
 async function bumpChanges(by = 1) {
-  const n = (await meta('changesSinceExport', 0)) + by;
+  const was = await meta('changesSinceExport', 0);
+  if (!was) await setMeta('firstChangeAt', new Date().toISOString());
+  const n = was + by;
   await setMeta('changesSinceExport', n);
   return n;
+}
+
+const DAG = 86400000;
+
+/**
+ * Hoe staat het met de back-up?
+ * @returns {{changes:number, lastExportAt:?string, days:number, nodig:boolean}}
+ *   days telt vanaf de laatste back-up, of - als die er nooit was - vanaf de eerste
+ *   onopgeslagen wijziging.
+ */
+export async function backupStatus({ drempel = 3, dagen = 7 } = {}) {
+  const [changes, lastExportAt, firstChangeAt] = await Promise.all([
+    meta('changesSinceExport', 0), meta('lastExportAt'), meta('firstChangeAt'),
+  ]);
+  const peil = lastExportAt || firstChangeAt;
+  const days = peil ? Math.floor((Date.now() - new Date(peil).getTime()) / DAG) : 0;
+  return {
+    changes,
+    lastExportAt,
+    days,
+    nodig: changes > 0 && (changes >= drempel || days >= dagen),
+  };
 }
 
 export async function setOwned(coinId, owned) {
@@ -167,16 +195,19 @@ export async function importBackup(data, { replace = true } = {}) {
     if (p && p.id && p.data) await put('photos', { id: p.id, createdAt: p.createdAt, blob: await dataUrlToBlob(p.data) });
   }
   await setMeta('changesSinceExport', 0);
+  await setMeta('firstChangeAt', null);
   return data.owned.length;
 }
 
 export async function markExported() {
   await setMeta('lastExportAt', new Date().toISOString());
   await setMeta('changesSinceExport', 0);
+  await setMeta('firstChangeAt', null);
 }
 
 export async function wipe() {
   await clear('owned');
   await clear('photos');
   await setMeta('changesSinceExport', 0);
+  await setMeta('firstChangeAt', null);
 }

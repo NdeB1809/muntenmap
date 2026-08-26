@@ -36,10 +36,21 @@ kunnen bladeren. Dat is ongeveer 30 MB — doe het op wifi.
 
 ## Back-up: belangrijk
 
-Je verzameling staat alleen in de opslag van je browser. Die kan een telefoon in
-uitzonderlijke gevallen opruimen, bijvoorbeeld bij ruimtegebrek. Download daarom af en
-toe een back-up via **Meer → Back-up downloaden** en bewaar dat bestand in OneDrive of
-Google Drive. De app herinnert je eraan na twintig wijzigingen.
+Je verzameling staat alleen in de opslag van je browser. Op een iPhone mag het systeem
+die opruimen zodra de app zeven dagen niet geopend is, en het wissen van je
+Safari-geschiedenis kan hem meenemen. Bewaar dus af en toe een back-up via
+**Meer → Back-up opslaan of versturen**; op een telefoon opent dat het deelmenu zodat je
+hem in één tik in OneDrive of Drive zet.
+
+De app herinnert je er zelf aan, op twee manieren: bij **drie of meer** wijzigingen, en
+ook bij minder wijzigingen als je laatste back-up **zeven dagen** oud is. Dat tweede is er
+voor wie maar af en toe iets toevoegt: die haalt de teller anders nooit, terwijl juist die
+gebruiker het meeste risico loopt. Zijn er geen wijzigingen, dan zwijgt de app — ook bij
+een oude back-up.
+
+Op een iPhone heeft de app op je beginscherm **eigen opslag**, los van Safari. Voer je
+munten in via de browser en zet je hem daarna op je beginscherm, dan start die leeg op:
+maak eerst een back-up en zet die in de app terug.
 
 ## Lokaal draaien
 

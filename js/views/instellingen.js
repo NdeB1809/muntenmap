@@ -60,13 +60,17 @@ function shareKandidaten(name, text) {
 export async function view(root, setHead) {
   setHead('Meer', 'Back-up en verantwoording');
 
-  const [owned, lastExport, changes, estimate, persisted] = await Promise.all([
+  const [owned, status, estimate, persisted] = await Promise.all([
     db.ownedIds(),
-    db.meta('lastExportAt'),
-    db.meta('changesSinceExport', 0),
+    db.backupStatus({ drempel: 3, dagen: 7 }),
     db.storageEstimate(),
     navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(null),
   ]);
+  const { changes, lastExportAt: lastExport, days } = status;
+
+  const ouderdom = !lastExport
+    ? 'nog nooit'
+    : days === 0 ? 'vandaag' : days === 1 ? 'gisteren' : `${days} dagen geleden`;
 
   // Kan dit toestel bestanden delen? Dan is het deelmenu handiger dan een download.
   const kanDelen = shareKandidaten('proef.json', '{}').length > 0;
@@ -81,8 +85,12 @@ export async function view(root, setHead) {
             ? ` Je krijgt het deelmenu van je telefoon, waarin je OneDrive kunt kiezen.`
             : ` Het bestand wordt naar je downloadmap opgeslagen.`)
           + `<br><br>`
-          + `<b>${owned.size}</b> munten afgevinkt · laatste back-up: <b>${fmtDate(lastExport)}</b>`
-          + (changes ? `<br><span style="color:var(--warn)">${changes} wijzigingen sinds die back-up</span>` : '') }),
+          + `<b>${owned.size}</b> munten afgevinkt · laatste back-up: <b>${ouderdom}</b>`
+          + (lastExport ? ` <span style="color:var(--text-mute)">(${fmtDate(lastExport)})</span>` : '')
+          + (changes
+            ? `<br><span style="color:var(--warn)">${changes === 1 ? '1 wijziging' : changes + ' wijzigingen'} nog niet bewaard</span>`
+            : '')
+          + (status.nodig ? `<br><b style="color:var(--warn)">Tijd voor een back-up.</b>` : '') }),
     el('div', { class: 'btn-row' },
       el('button', {
         class: 'btn btn-gold btn-wide', type: 'button',
@@ -165,7 +173,10 @@ export async function view(root, setHead) {
           + (persisted === true
             ? 'De browser is gevraagd deze gegevens te bewaren en heeft dat toegezegd.'
             : 'De browser heeft nog niet toegezegd deze gegevens permanent te bewaren. '
-              + 'Zet de app op je beginscherm en maak regelmatig een back-up.') }));
+              + 'Zet de app op je beginscherm, tik hieronder op de knop, en maak regelmatig een back-up.')
+          + '<br><br><span style="color:var(--text-mute)">Op een iPhone mag het systeem de opslag van een app '
+          + 'opruimen die zeven dagen niet geopend is. Gebruik je de app maar af en toe, dan is een back-up in '
+          + 'OneDrive of Drive je enige echte zekerheid.</span>' }));
   if (persisted !== true) {
     storageCard.append(el('button', {
       class: 'btn btn-wide', type: 'button', style: 'margin-top:12px', text: 'Vraag de browser om te bewaren',

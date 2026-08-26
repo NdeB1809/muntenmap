@@ -18,7 +18,11 @@ const progressEl = document.getElementById('appProgress');
 const progressText = document.getElementById('appProgressText');
 const banner = document.getElementById('backupBanner');
 
-const BACKUP_NUDGE = 20;   // na hoeveel wijzigingen we om een back-up vragen
+// Na hoeveel wijzigingen we om een back-up vragen, en na hoeveel dagen ook bij
+// minder wijzigingen. Dat tweede is er omdat iOS de opslag mag opruimen van een app
+// die zeven dagen niet geopend is; wie eens per maand iets toevoegt haalt de teller
+// anders nooit en loopt juist het meeste risico.
+const NUDGE = { drempel: 3, dagen: 7 };
 
 function setHead(title, subtitle, progress) {
   titleEl.textContent = title;
@@ -77,13 +81,18 @@ async function render() {
 }
 
 async function updateBanner() {
-  const changes = await db.meta('changesSinceExport', 0);
+  const st = await db.backupStatus(NUDGE);
   const dismissed = sessionStorage.getItem('bannerDismissed') === '1';
-  const show = changes >= BACKUP_NUDGE && !dismissed && route()[0] !== 'instellingen';
+  const show = st.nodig && !dismissed && route()[0] !== 'instellingen';
   banner.hidden = !show;
-  if (show) {
-    banner.firstElementChild.textContent = `${changes} wijzigingen sinds je laatste back-up.`;
-  }
+  if (!show) return;
+
+  const wat = st.changes === 1 ? '1 wijziging' : `${st.changes} wijzigingen`;
+  banner.firstElementChild.textContent = st.days >= NUDGE.dagen
+    ? (st.lastExportAt
+      ? `${wat} sinds je laatste back-up, en die is al ${st.days} dagen oud.`
+      : `${wat} van ${st.days} dagen geleden, en nog geen back-up gemaakt.`)
+    : `${wat} sinds je laatste back-up.`;
 }
 
 banner.querySelector('[data-dismiss]').addEventListener('click', () => {
