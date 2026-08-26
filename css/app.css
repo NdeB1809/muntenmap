@@ -96,7 +96,7 @@ button { font: inherit; color: inherit; }
   left: 0; right: 0; bottom: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   height: calc(var(--tabbar-h) + var(--safe-b));
   padding-bottom: var(--safe-b);
   background: #17150f;
@@ -104,6 +104,7 @@ button { font: inherit; color: inherit; }
 }
 .tabbar a {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -111,6 +112,7 @@ button { font: inherit; color: inherit; }
   font-size: 11px;
   color: var(--text-mute);
 }
+.tabbar span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabbar svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar a[aria-current="page"] { color: var(--gold); }
 
@@ -282,8 +284,40 @@ main { padding: 14px 16px 24px; }
   pointer-events: none;
 }
 .coin.have .coin-disc::after { border-color: var(--gold); }
-.coin:not(.have) .coin-disc img { filter: grayscale(1) brightness(.5) contrast(.95); opacity: .5; }
-.coin:not(.have) .coin-disc::after { border-style: dashed; border-color: #4a4230; }
+
+/* Munten die je nog niet hebt blijven goed zichtbaar - je moet het ontwerp kunnen
+   herkennen als je aan het zoeken bent. Het verschil zit in de ring en het vinkje,
+   niet in het wegpoetsen van de afbeelding. */
+.coin:not(.have) .coin-disc img { filter: grayscale(.35); opacity: .92; }
+.coin:not(.have) .coin-disc::after { border-style: dashed; border-color: #5c5340; }
+
+/* In het album mag het wel iets meer als een leeg vakje ogen, maar nog steeds
+   herkenbaar. Bij zoeken staat alles op volle sterkte. */
+.coin-grid.album .coin:not(.have) .coin-disc img { filter: grayscale(.7) brightness(.8); opacity: .8; }
+.coin-grid.bright .coin:not(.have) .coin-disc img { filter: none; opacity: 1; }
+
+/* De ronde munt heeft overflow:hidden, dus de snelknop hoort in een wikkel eromheen
+   en niet erin - anders knipt de ronding hem weg. */
+.coin-head { position: relative; }
+
+/* Snelknop om een munt aan of uit je verzameling te zetten zonder hem te openen. */
+.quick {
+  position: absolute;
+  right: 2px; bottom: 2px;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  background: #2a2519;
+  color: var(--text-mute);
+  display: grid; place-items: center;
+  cursor: pointer;
+  padding: 0;
+  z-index: 2;
+}
+.quick svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.coin.have .quick { background: var(--ok); color: #12210c; }
+.quick:active { transform: scale(.9); }
+.quick:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 .coin-none {
   position: absolute; inset: 0;
@@ -294,17 +328,6 @@ main { padding: 14px 16px 24px; }
   text-align: center;
   line-height: 1.25;
 }
-
-.tick {
-  position: absolute;
-  right: 2px; bottom: 2px;
-  width: 22px; height: 22px;
-  border-radius: 50%;
-  background: var(--ok);
-  border: 2px solid var(--bg);
-  display: grid; place-items: center;
-}
-.tick svg { width: 12px; height: 12px; fill: none; stroke: #12210c; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
 .coin-label {
   margin-top: 6px;
@@ -478,4 +501,49 @@ main { padding: 14px 16px 24px; }
 @media (prefers-reduced-motion: no-preference) {
   .toast { animation: rise .18s ease-out; }
   @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
+}
+
+/* ---------- mijn verzameling ---------- */
+
+.mine-head {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin: 22px 0 10px;
+}
+.mine-head img { border-radius: 3px; display: block; }
+.mine-name { font-size: 15px; font-weight: 500; }
+.mine-count { font-size: 12.5px; color: var(--text-mute); font-variant-numeric: tabular-nums; }
+.mine-count b { color: var(--gold); font-weight: 600; }
+.mine-head .bar { grid-column: 1 / -1; }
+
+/* ---------- keerzijde ---------- */
+
+.side-row {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 14px;
+  align-items: start;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.side-row img {
+  width: 84px; height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #2f2a1c, #16140f 80%);
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.7), 0 0 0 2px var(--gold-dim);
+}
+.side-row h4 { margin: 0 0 5px; font-size: 14px; font-weight: 600; color: var(--gold); }
+.side-row p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text-dim); }
+
+.rarity {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: #2b2618;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
 }

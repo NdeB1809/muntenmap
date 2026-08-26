@@ -1,5 +1,7 @@
 // Kleine bouwstenen die alle schermen delen.
 
+import { setOwned, requestPersistence } from './db.js';
+
 export const el = (tag, props = {}, ...children) => {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -21,12 +23,13 @@ export const el = (tag, props = {}, ...children) => {
 export const flagSrc = (code) => `img/flag/${code.toLowerCase()}.svg`;
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg>';
+const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
 /**
  * Eén munt in een raster.
  * @param {object} coin
  * @param {boolean} have
- * @param {{showFlag?:boolean, label?:string}} opts
+ * @param {{showFlag?:boolean, label?:string, onToggle?:function}} opts
  */
 export function coinTile(coin, have, opts = {}) {
   const disc = el('div', { class: 'coin-disc' });
@@ -43,22 +46,56 @@ export function coinTile(coin, have, opts = {}) {
   } else {
     disc.append(el('div', { class: 'coin-none', text: 'afbeelding volgt' }));
   }
-  if (have) disc.append(el('div', { class: 'tick', html: CHECK }));
+
+  const tile = el('a', {
+    class: 'coin' + (have ? ' have' : ''),
+    href: `#/munt/${coin.id}`,
+    'aria-label': `${coin.issuerName} ${coin.yearLabel}: ${coin.title}. ${have ? 'In bezit.' : 'Nog niet in bezit.'}`,
+  });
+
+  // Aan- of afvinken zonder de munt te openen: dat scheelt twee schermwissels per
+  // munt als je een hele lade aan het invoeren bent.
+  const quick = el('button', {
+    class: 'quick',
+    type: 'button',
+    html: have ? CHECK : PLUS,
+    title: have ? 'Uit mijn verzameling halen' : 'Aan mijn verzameling toevoegen',
+    'aria-label': have ? `${coin.title} uit mijn verzameling halen` : `${coin.title} aan mijn verzameling toevoegen`,
+    'aria-pressed': String(have),
+    onclick: async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      have = !have;
+      quick.innerHTML = have ? CHECK : PLUS;
+      quick.setAttribute('aria-pressed', String(have));
+      quick.title = have ? 'Uit mijn verzameling halen' : 'Aan mijn verzameling toevoegen';
+      tile.classList.toggle('have', have);
+      await setOwned(coin.id, have);
+      if (have) requestPersistence();
+      toast(have ? `${coin.title} toegevoegd` : `${coin.title} verwijderd`);
+      document.dispatchEvent(new CustomEvent('collection-changed'));
+      if (opts.onToggle) opts.onToggle(coin.id, have);
+    },
+  });
 
   const label = el('div', { class: 'coin-label' });
   if (opts.showFlag) label.append(el('img', { class: 'coin-flag', src: flagSrc(coin.issuer), alt: '' }));
   label.append(el('span', { class: 'coin-year', text: coin.type === 'regular' ? 'regulier' : coin.year }));
   label.append(document.createTextNode(' ' + (opts.label || coin.title)));
 
-  return el('a', {
-    class: 'coin' + (have ? ' have' : ''),
-    href: `#/munt/${coin.id}`,
-    'aria-label': `${coin.issuerName} ${coin.yearLabel}: ${coin.title}. ${have ? 'In bezit.' : 'Nog niet in bezit.'}`,
-  }, disc, label);
+  tile.append(el('div', { class: 'coin-head' }, disc, quick), label);
+  return tile;
 }
 
+/**
+ * @param {object[]} list
+ * @param {Set<string>} owned
+ * @param {{showFlag?:boolean, wide?:boolean, style?:'album'|'bright', onToggle?:function}} opts
+ */
 export function coinGrid(list, owned, opts = {}) {
-  const grid = el('div', { class: 'coin-grid' + (opts.wide ? ' wide' : '') });
+  const grid = el('div', {
+    class: 'coin-grid' + (opts.wide ? ' wide' : '') + (opts.style ? ' ' + opts.style : ''),
+  });
   for (const c of list) grid.append(coinTile(c, owned.has(c.id), opts));
   return grid;
 }

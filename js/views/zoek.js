@@ -49,7 +49,11 @@ export async function view(root, setHead) {
     } else if (!list.length) {
       results.append(el('p', { class: 'empty', text: 'Niets gevonden. Probeer een ander jaartal of minder filters.' }));
     } else {
-      results.append(coinGrid(list.slice(0, 240), owned, { showFlag: true }));
+      results.append(coinGrid(list.slice(0, 240), owned, {
+        showFlag: true,
+        style: 'bright',           // bij zoeken tellen alle munten even zwaar
+        onToggle: (id, heeft) => { heeft ? owned.add(id) : owned.delete(id); render(); },
+      }));
       if (list.length > 240) {
         results.append(el('p', { class: 'empty', text: `Nog ${list.length - 240} munten verborgen. Verfijn je zoekopdracht.` }));
       }

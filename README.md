@@ -9,15 +9,19 @@ Geen account, geen abonnement, geen server: alles staat op je eigen apparaat.
 
 - **622 munten**: 38 reguliere nationale zijden en 584 herdenkingsmunten (2004 t/m 2025)
 - **25 uitgevers**: 21 eurolanden plus Andorra, Monaco, San Marino en Vaticaanstad
-- Per munt: officiële ECB-foto, wat erop staat, oplage, uitgiftedatum en randschrift
+- Per munt: officiële ECB-foto, wat erop staat, oplage, uitgiftedatum en randschrift,
+  hoe zeldzaam de oplage is ten opzichte van de rest, de gemeenschappelijke keerzijde
+  met afbeelding, en de fysieke kenmerken
 - Per munt van jou: een vinkje, een eigen foto en een notitie
+- Munten toevoegen met één tik op het plusje, zonder de munt te openen
 - Werkt offline, ook zonder bereik
 
-## De vier schermen
+## De vijf schermen
 
 | Scherm | Waarvoor |
 |---|---|
 | **Album** | Bladeren per land, zien welke vakjes nog leeg zijn |
+| **Mijn map** | Alles wat je al hebt, bij elkaar: per land, op jaartal of op volgorde van toevoegen |
 | **Zoeken** | Het scherm voor onderweg: tik de vlag en het jaartal aan, en je weet meteen of je de munt al hebt. Bovenaan zit een scanner (proef) die de tekst van een foto leest |
 | **Voortgang** | Kaart van Europa die inkleurt, totalen en de stand per jaar |
 | **Meer** | Back-up, offline zetten, opslagstatus en bronvermelding |
@@ -102,6 +106,21 @@ onvertaalde teksten klaar in `cache/next_batch.json`. Uitgiftedata en oplageteks
 regelgebaseerd vertaald in `build_catalog.py` — de ECB gebruikt daarvoor een klein, vast
 vocabulaire. Het Engelse origineel blijft in de catalogus staan (`titleEn`, `descriptionEn`)
 en is in de app opvraagbaar onderaan elk muntdetail.
+
+### Twee keuzes in de vormgeving
+
+**Munten die je nog niet hebt blijven zichtbaar.** In een eerste versie waren ze zwaar
+vergrijsd en doorzichtig, als lege vakjes in een album. Dat leest prettig als je bladert,
+maar het maakt zoeken juist lastig: je wilt de munt kunnen herkennen die je in je hand
+hebt. Nu zit het verschil in de ring rond de munt en het vinkje. In het album mag het nog
+iets meer als een leeg vakje ogen (`.coin-grid.album`), bij zoeken en in je eigen map
+staat alles op volle sterkte (`.coin-grid.bright`).
+
+**Vaste muntgegevens staan in code, niet in de catalogus.** Diameter, gewicht, samenstelling
+en de gemeenschappelijke keerzijde zijn voor alle 622 munten identiek; die 622 keer herhalen
+zou `coins.json` onnodig laten opzwellen. Ze staan daarom in `js/spec.js`. Daar zit ook de
+regel welke keerzijde bij welk jaar hoort: het nieuwe ontwerp geldt vanaf 2007, behalve voor
+Italië, San Marino, Vaticaanstad, Oostenrijk en Portugal — die stapten pas in 2008 over.
 
 ### Munt-id's zijn permanent
 

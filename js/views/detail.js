@@ -3,6 +3,7 @@
 import * as cat from '../catalog.js';
 import * as db from '../db.js';
 import { capture } from '../photo.js';
+import { PHYSICAL, commonSides, mintageContext } from '../spec.js';
 import { el, flagSrc, formatMintage, toast } from '../ui.js';
 
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg>';
@@ -146,6 +147,27 @@ export async function view(root, setHead, id) {
     spec('Uitgegeven', coin.issueDate),
     spec('Randschrift', coin.edge));
 
+  // -- keerzijde: die is voor alle 2-euromunten gelijk, maar er zijn twee ontwerpen
+  const sides = commonSides(coin);
+  const keerzijde = el('div', {});
+  for (const zijde of sides) {
+    keerzijde.append(el('div', { class: 'side-row' },
+      el('img', { src: `img/thumb/${zijde.id}.webp`, alt: 'De gemeenschappelijke zijde', width: 84, height: 84, loading: 'lazy' }),
+      el('div', {}, el('h4', { text: zijde.naam }), el('p', { text: zijde.tekst }))));
+  }
+  if (sides.length > 1) {
+    keerzijde.append(el('p', { class: 'prose', style: 'margin:10px 0 0;font-size:13px',
+      text: 'Deze munt is in beide ontwerpen geslagen; welke jij hebt, hangt af van het jaartal op je exemplaar.' }));
+  }
+
+  // -- fysieke kenmerken, gelijk voor elke 2-euromunt
+  const fysiek = el('div', { class: 'specs' });
+  for (const [k, v] of PHYSICAL) {
+    fysiek.append(el('div', {}, el('div', { class: 'k', text: k }), el('div', { class: 'v', text: v })));
+  }
+
+  const zeldzaam = mintageContext(coin, cat.coins());
+
   root.append(
     hero,
     el('div', { class: 'detail-head' },
@@ -156,6 +178,16 @@ export async function view(root, setHead, id) {
     el('p', { class: 'section-title', text: 'Wat staat erop' }),
     el('div', { class: 'prose' }, ...coin.description.split(/\n{2,}/).filter(Boolean).map((p) => el('p', { text: p }))),
     specs,
+    zeldzaam && el('p', { class: 'section-title', text: 'Hoe zeldzaam is dit?' }),
+    zeldzaam && el('div', { class: 'card' },
+      el('span', { class: 'rarity', text: zeldzaam.oordeel }),
+      el('p', { class: 'prose', style: 'margin:8px 0 0', text: zeldzaam.zin })),
+    el('p', { class: 'section-title', text: 'Keerzijde: de gemeenschappelijke zijde' }),
+    el('p', { class: 'prose', style: 'margin:0 0 4px;font-size:13.5px',
+      text: 'De achterkant is bij alle euromunten hetzelfde; alleen de voorkant verschilt per land.' }),
+    keerzijde,
+    el('p', { class: 'section-title', text: 'Fysieke kenmerken' }),
+    fysiek,
     el('p', { class: 'section-title', text: 'Bron' }),
     el('p', { class: 'prose' },
       'Beschrijving en afbeelding: Europese Centrale Bank. ',

@@ -5,6 +5,7 @@ import * as db from './db.js';
 import * as album from './views/album.js';
 import * as detail from './views/detail.js';
 import * as instellingen from './views/instellingen.js';
+import * as mijn from './views/mijn.js';
 import * as stats from './views/stats.js';
 import * as zoek from './views/zoek.js';
 import { el } from './ui.js';
@@ -37,7 +38,7 @@ function route() {
   return parts.length ? parts : ['album'];
 }
 
-const TAB_OF = { album: 'album', land: 'album', munt: 'album', zoek: 'zoek', stats: 'stats', instellingen: 'instellingen' };
+const TAB_OF = { album: 'album', land: 'album', munt: 'album', mijn: 'mijn', zoek: 'zoek', stats: 'stats', instellingen: 'instellingen' };
 
 function markTab(name) {
   for (const a of document.querySelectorAll('.tabbar a')) {
@@ -54,13 +55,14 @@ async function render() {
   const [screen, arg] = route();
 
   view.replaceChildren();
-  backBtn.hidden = screen === 'album' || screen === 'zoek' || screen === 'stats' || screen === 'instellingen';
+  backBtn.hidden = ['album', 'mijn', 'zoek', 'stats', 'instellingen'].includes(screen);
   markTab(TAB_OF[screen] || 'album');
   window.scrollTo(0, 0);
 
   try {
     if (screen === 'land') await album.country(view, setHead, (arg || '').toUpperCase());
     else if (screen === 'munt') await detail.view(view, setHead, arg);
+    else if (screen === 'mijn') await mijn.view(view, setHead);
     else if (screen === 'zoek') await zoek.view(view, setHead);
     else if (screen === 'stats') await stats.view(view, setHead);
     else if (screen === 'instellingen') await instellingen.view(view, setHead);

@@ -7,7 +7,7 @@
 //
 // Verhoog VERSION bij elke wijziging aan de app; oude caches worden dan opgeruimd.
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `muntenmap-shell-${VERSION}`;
 const BULK_CACHE = 'muntenmap-bulk';   // muntfoto's en de tekstlezer
 
@@ -21,8 +21,10 @@ const SHELL = [
   'js/db.js',
   'js/photo.js',
   'js/ocr.js',
+  'js/spec.js',
   'js/ui.js',
   'js/views/album.js',
+  'js/views/mijn.js',
   'js/views/detail.js',
   'js/views/instellingen.js',
   'js/views/stats.js',
@@ -38,7 +40,13 @@ const FLAGS = ['ad', 'at', 'be', 'bg', 'cy', 'de', 'ee', 'es', 'fi', 'fr', 'gr',
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL_CACHE);
-    await cache.addAll([...SHELL, ...FLAGS]);
+    // Bewust niet cache.addAll(): die mag uit de HTTP-cache van de browser putten,
+    // en dan belandt er bij een versieophoging alsnog een oud bestand in de nieuwe
+    // cache. Met cache 'reload' halen we gegarandeerd verse bestanden op.
+    await Promise.all([...SHELL, ...FLAGS].map(async (url) => {
+      const res = await fetch(url, { cache: 'reload' });
+      if (res.ok) await cache.put(url, res);
+    }));
     self.skipWaiting();
   })());
 });
