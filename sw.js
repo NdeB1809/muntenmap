@@ -2,14 +2,14 @@
 //
 // SHELL_CACHE  de app zelf plus de catalogus en de vlaggen - klein, wordt bij
 //              installatie volledig opgehaald.
-// BULK_CACHE   muntafbeeldingen en de tekstlezer voor het scannen - worden gecachet zodra je ze bekijkt, of in een
+// BULK_CACHE   muntafbeeldingen - worden gecachet zodra je ze bekijkt, of in een
 //              keer via 'Alles offline beschikbaar maken' in het scherm Meer.
 //
 // Verhoog VERSION bij elke wijziging aan de app; oude caches worden dan opgeruimd.
 
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL_CACHE = `muntenmap-shell-${VERSION}`;
-const BULK_CACHE = 'muntenmap-bulk';   // muntfoto's en de tekstlezer
+const BULK_CACHE = 'muntenmap-bulk';   // muntfoto's
 
 const SHELL = [
   './',
@@ -20,7 +20,6 @@ const SHELL = [
   'js/catalog.js',
   'js/db.js',
   'js/photo.js',
-  'js/ocr.js',
   'js/spec.js',
   'js/ui.js',
   'js/views/album.js',
@@ -65,12 +64,10 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// Groot en zelden gewijzigd: muntfoto's en de tesseract-bestanden. Die gaan naar een
-// cache die niet meegaat in de versiewissel, zodat een app-update geen 9 MB opnieuw
-// laat downloaden.
+// Groot en zelden gewijzigd: de muntfoto's. Die gaan naar een cache die niet meegaat
+// in de versiewissel, zodat een app-update ze niet opnieuw laat downloaden.
 const isBulk = (url) => url.pathname.includes('/img/thumb/')
-  || url.pathname.includes('/img/full/')
-  || url.pathname.includes('/vendor/');
+  || url.pathname.includes('/img/full/');
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;

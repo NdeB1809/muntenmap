@@ -83,3 +83,45 @@ export function mintageContext(coin, alle) {
        + `(doorsnee is ${mediaan.toLocaleString('nl-NL')} stuks).`,
   };
 }
+
+/**
+ * Wat er op de nationale zijde staat om het land aan te duiden, zoals je het op de
+ * munt leest. Bedoeld voor het schermpje 'welk land is dit?': je ziet SLOVENSKO of
+ * ΕΛΛΗΝΙΚΗ ΔΗΜΟΚΡΑΤΙΑ staan en weet niet welk land dat is.
+ *
+ * Gecontroleerd tegen de ECB-beschrijvingen in de catalogus; waar die alleen een
+ * afkorting noemen staat dat erbij, want 'RF' of 'RI' raad je niet zomaar.
+ */
+export const COUNTRY_MARKS = [
+  { code: 'AD', script: 'latijn', marks: ['ANDORRA'] },
+  { code: 'AT', script: 'latijn', marks: ['REPUBLIK ÖSTERREICH'] },
+  { code: 'BE', script: 'latijn', marks: ['BELGIE · BELGIQUE · BELGIEN'], kort: 'BE' },
+  { code: 'BG', script: 'cyrillisch', marks: ['БЪЛГАРИЯ'] },
+  { code: 'CY', script: 'grieks', marks: ['ΚΥΠΡΟΣ'], extra: 'KIBRIS' },
+  { code: 'DE', script: 'latijn', marks: ['BUNDESREPUBLIK DEUTSCHLAND'], kort: 'D' },
+  { code: 'EE', script: 'latijn', marks: ['EESTI'] },
+  { code: 'ES', script: 'latijn', marks: ['ESPAÑA'] },
+  { code: 'FI', script: 'latijn', marks: ['SUOMI FINLAND'], kort: 'FI' },
+  { code: 'FR', script: 'latijn', marks: ['RÉPUBLIQUE FRANÇAISE'], kort: 'RF' },
+  { code: 'GR', script: 'grieks', marks: ['ΕΛΛΗΝΙΚΗ ΔΗΜΟΚΡΑΤΙΑ'] },
+  { code: 'HR', script: 'latijn', marks: ['HRVATSKA'], kort: 'HR' },
+  { code: 'IE', script: 'latijn', marks: ['ÉIRE'] },
+  { code: 'IT', script: 'latijn', marks: ['REPVBBLICA ITALIANA'], kort: 'RI' },
+  { code: 'LT', script: 'latijn', marks: ['LIETUVA'] },
+  { code: 'LU', script: 'latijn', marks: ['LËTZEBUERG', 'LUXEMBOURG'] },
+  { code: 'LV', script: 'latijn', marks: ['LATVIJA'], kort: 'LV' },
+  { code: 'MC', script: 'latijn', marks: ['MONACO'] },
+  { code: 'MT', script: 'latijn', marks: ['MALTA'] },
+  { code: 'NL', script: 'latijn', marks: ['KONING(IN) DER NEDERLANDEN'] },
+  { code: 'PT', script: 'latijn', marks: ['PORTUGAL'] },
+  { code: 'SI', script: 'latijn', marks: ['SLOVENIJA'] },
+  { code: 'SK', script: 'latijn', marks: ['SLOVENSKO'] },
+  { code: 'SM', script: 'latijn', marks: ['SAN MARINO'] },
+  { code: 'VA', script: 'latijn', marks: ['CITTÀ DEL VATICANO'] },
+];
+
+export const SCRIPTS = [
+  ['grieks', 'Griekse letters', 'Zie je Griekse letters, dan is het een van deze twee.'],
+  ['cyrillisch', 'Cyrillische letters', 'Cyrillisch schrift komt maar op één 2-euromunt voor.'],
+  ['latijn', 'Gewone letters', 'Op alfabet, zoals het op de munt staat.'],
+];

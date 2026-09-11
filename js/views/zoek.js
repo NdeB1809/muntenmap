@@ -1,14 +1,15 @@
 // Het scherm voor onderweg: in twee tikken zien of je een munt al hebt.
-// Land van de munt lees je van de munt af, het jaartal staat erop - dus vlag + jaar
-// is meestal genoeg. De filters blijven bewaard zolang de app open staat.
+// Het jaartal staat op de munt, en het land lees je er meestal ook af - dus vlag plus
+// jaar is genoeg. De filters blijven bewaard zolang de app open staat.
 //
-// Daarnaast een scanner die de tekst op een foto uitleest en daarmee de filters
-// invult. Dat is een hulpmiddel, geen muntherkenning; zie js/ocr.js.
+// Daarbij een hulpje voor het enige geval waarin dat niet lukt: je ziet wel een
+// opschrift staan, maar weet niet welk land dat is. SLOVENSKO, LËTZEBUERG of
+// ΕΛΛΗΝΙΚΗ ΔΗΜΟΚΡΑΤΙΑ zeggen je niets, en Grieks of cyrillisch kun je niet intypen.
 
 import * as cat from '../catalog.js';
 import { ownedIds } from '../db.js';
-import { pick } from '../photo.js';
-import { coinGrid, el, flagSrc, plural, toast } from '../ui.js';
+import { COUNTRY_MARKS, SCRIPTS } from '../spec.js';
+import { coinGrid, el, flagSrc, plural } from '../ui.js';
 
 const KEY = 'zoekstate';
 
@@ -112,103 +113,67 @@ export async function view(root, setHead) {
       state.countries.clear();
       state.years.clear();
       state.text = '';
-      scanReport.replaceChildren();
       syncChips();
       render();
     },
   });
 
-  // -- scanner
-  const scanReport = el('div', {});
+  // -- 'welk land is dit?'
+  const marks = el('div', { class: 'marks', hidden: true });
+  const byName = new Map(cat.issuers().map((i) => [i.code, i.name]));
 
-  const scanButton = el('button', {
-    class: 'btn btn-gold btn-wide', type: 'button',
-    html: '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round">'
-        + '<path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><circle cx="12" cy="12" r="4"/></svg>'
-        + '<span>Munt scannen</span>',
-    onclick: async () => {
-      const file = await pick();
-      if (!file) return;
+  for (const [script, kop, uitleg] of SCRIPTS) {
+    const rijen = COUNTRY_MARKS
+      .filter((m) => m.script === script)
+      .sort((a, b) => a.marks[0].localeCompare(b.marks[0], 'nl'));
+    if (!rijen.length) continue;
 
-      scanButton.disabled = true;
-      scanReport.replaceChildren(el('p', { class: 'empty', text: 'Foto voorbereiden…' }));
-      const line = scanReport.firstElementChild;
+    marks.append(el('p', { class: 'section-title', style: 'margin-top:16px', text: kop }));
+    marks.append(el('p', { class: 'prose', style: 'margin:-4px 0 8px;font-size:12.5px', text: uitleg }));
 
-      try {
-        const ocr = await import('../ocr.js');
-        const res = await ocr.read(file, (stap) => { line.textContent = stap + '…'; });
-        scanReport.replaceChildren(...report(res, ocr.UNREADABLE));
-      } catch (err) {
-        scanReport.replaceChildren(el('div', { class: 'card' },
-          el('p', { class: 'prose', style: 'margin:0', text: 'De scanner werkte niet: ' + err.message })));
-      } finally {
-        scanButton.disabled = false;
-      }
-    },
-  });
-
-  /** Bouwt het verslag van een scan en zet de gevonden filters. */
-  function report(res, unreadable) {
-    const parts = [];
-    const countries = res.countries.map((c) => c.code);
-    const found = countries.length || res.years.length;
-
-    if (found) {
-      state.countries.clear();
-      state.years.clear();
-      for (const code of countries) state.countries.add(code);
-      for (const y of res.years) state.years.add(y);
-      state.text = '';
-      syncChips();
-      render();
-
-      const namen = countries.map((c) => cat.issuer(c).name);
-      const stukjes = [];
-      if (namen.length) stukjes.push(namen.join(' of '));
-      if (res.years.length) stukjes.push(res.years.join(' of '));
-      parts.push(el('div', { class: 'card' },
-        el('p', { class: 'prose', style: 'margin:0',
-          html: `Gelezen van de foto: <b>${stukjes.join(' · ')}</b>. De filters hieronder staan er nu op.` +
-                (countries.some((c) => !res.countries.find((x) => x.code === c && x.exact))
-                  ? '<br><span style="color:var(--warn)">Het opschrift was niet helemaal scherp te lezen, dus controleer het land even.</span>'
-                  : '')})));
-      toast('Filters ingevuld vanaf de foto');
-    } else {
-      parts.push(el('div', { class: 'card' },
-        el('p', { class: 'prose', style: 'margin:0 0 10px',
-          text: 'Op deze foto kon ik geen land of jaartal lezen.' }),
-        el('p', { class: 'prose', style: 'margin:0',
-          html: 'Wat helpt: <b>daglicht</b>, de camera <b>recht boven</b> de munt, de munt het <b>hele beeld</b> laten vullen, '
-              + 'en spiegeling vermijden door niet vlak onder een lamp te fotograferen. '
-              + `Munten uit ${Object.values(unreadable).join(' en ')} — Griekenland en Bulgarije — kan de scanner niet lezen; `
-              + 'tik daar de vlag met de hand aan.' })));
-    }
-
-    parts.push(el('button', {
-      class: 'btn btn-wide', type: 'button', style: 'margin-top:10px',
-      text: 'Toon de gelezen tekst',
-      onclick: (e) => {
-        const pre = e.currentTarget.nextElementSibling;
-        pre.hidden = !pre.hidden;
-        e.currentTarget.textContent = pre.hidden ? 'Toon de gelezen tekst' : 'Verberg de gelezen tekst';
+    for (const m of rijen) {
+      marks.append(el('button', {
+        class: 'mark', type: 'button',
+        onclick: () => {
+          // Schone start: een oud jaartal uit een vorige zoekopdracht zou hier
+          // bijna alles wegfilteren, en die knopjes staan op een telefoon onder
+          // de vouw - dan zie je niet waarom je niets vindt.
+          state.countries.clear();
+          state.years.clear();
+          state.countries.add(m.code);
+          state.text = '';
+          syncChips();
+          render();
+          marks.hidden = true;
+          toggleMarks.textContent = 'Welk land is dit?';
+          summary.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        },
       },
-    }));
-    parts.push(el('p', { class: 'prose', hidden: true, style: 'margin-top:10px;font-family:ui-monospace,monospace;font-size:12.5px',
-      text: (res.text || '(niets gelezen)') + `\n\n— ${(res.ms / 1000).toFixed(1)} seconden` }));
-    return parts;
+      el('span', { class: 'mark-text' },
+        el('b', { text: m.marks.join('  of  ') }),
+        m.kort ? el('i', { text: `ook als ${m.kort}` }) : null,
+        m.extra ? el('i', { text: `of ${m.extra}` }) : null),
+      el('img', { src: flagSrc(m.code), alt: '', width: 26, height: 17 }),
+      el('span', { class: 'mark-land', text: byName.get(m.code) })));
+    }
   }
+
+  const toggleMarks = el('button', {
+    class: 'btn btn-gold btn-wide', type: 'button', text: 'Welk land is dit?',
+    onclick: () => {
+      marks.hidden = !marks.hidden;
+      toggleMarks.textContent = marks.hidden ? 'Welk land is dit?' : 'Verbergen';
+    },
+  });
 
   render();
   root.append(
-    el('p', { class: 'section-title', text: 'Scannen (proef)' }),
-    scanButton,
+    toggleMarks,
     el('p', { class: 'prose', style: 'margin:8px 0 0;font-size:13px',
-      text: 'Leest het jaartal en de landnaam van de foto en vult daarmee de filters in. Dit is een proef: '
-          + 'op sleetse munten of bij weinig licht lukt het vaak niet. Weet hij het niet, dan laat hij je '
-          + 'filters met rust — hij gokt nooit. Eerste keer duurt langer, want dan wordt de tekstlezer '
-          + 'gedownload (ongeveer 8 MB, daarna bewaard).' }),
-    scanReport,
-    el('p', { class: 'section-title', text: 'Of zelf filteren' }),
+      text: 'Zie je een opschrift dat je niet thuis kunt brengen? Hier staat per land wat er op de munt staat, '
+          + 'ook in Grieks en cyrillisch. Tik het aan en het land is ingevuld.' }),
+    marks,
+    el('p', { class: 'section-title', text: 'Zoeken' }),
     input,
     el('p', { class: 'section-title', text: 'Land' }), flags,
     el('p', { class: 'section-title', text: 'Jaar van uitgifte' }), years,
