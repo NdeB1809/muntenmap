@@ -22,7 +22,7 @@ Een verzamelmap voor 2-euromunten, als PWA op de telefoon van de gebruiker.
 | Munten | 644 — 38 reguliere nationale zijden, 606 herdenkingsmunten (2004 t/m 2026) |
 | Uitgevers | 25 |
 | Omvang | 33,8 MB |
-| Service worker | `v10` |
+| Service worker | `v11` |
 | Catalogusversie | 2026-12-21 |
 
 De gebruiker is Niels: verzamelt zelf, is geen ontwikkelaar, werkt op Windows 11, en heeft

@@ -13,7 +13,7 @@ export async function countries(root, setHead) {
   const progress = cat.progressByCountry(owned);
   const compleet = [...progress.values()].filter((p) => p.have === p.total).length;
 
-  setHead('Muntenmap', '2-euromunten van alle eurolanden');
+  setHead('Muntenmap van Niels', '2-euromunten van alle eurolanden');
 
   root.append(el('a', { class: 'hero-card', href: '#/mijn' },
     ring(mijn.length, alle.length),
