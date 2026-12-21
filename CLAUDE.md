@@ -2,7 +2,9 @@
 
 Dit bestand is de overdracht van het gesprek waarin deze app is gebouwd. Claude Code leest
 het automatisch bij een nieuwe sessie in deze map, dus een nieuwe chat hoeft niet opnieuw te
-beginnen. Alles wat hier staat is bij het schrijven geverifieerd tegen de code.
+beginnen. Aantallen, versies, URL's en bestandspaden
+zijn nagelopen; wat uit het geheugen of uit zoekresultaten komt staat onder
+"Minder zeker dan het klinkt". Laatst bijgewerkt: 21 december 2026.
 
 Voor gebruikersdocumentatie: zie `README.md`. Dit bestand gaat over *waarom* de app is zoals
 hij is, en welke wegen al doodliepen.
@@ -17,11 +19,11 @@ Een verzamelmap voor 2-euromunten, als PWA op de telefoon van de gebruiker.
 |---|---|
 | Live | https://ndeb1809.github.io/muntenmap/ |
 | Repo | https://github.com/NdeB1809/muntenmap (publiek) |
-| Munten | 622 — 38 reguliere nationale zijden, 584 herdenkingsmunten (2004 t/m 2025) |
+| Munten | 644 — 38 reguliere nationale zijden, 606 herdenkingsmunten (2004 t/m 2026) |
 | Uitgevers | 25 |
-| Omvang | 32,6 MB |
-| Service worker | `v9` |
-| Catalogusversie | 2026-08-25 |
+| Omvang | 33,8 MB |
+| Service worker | `v10` |
+| Catalogusversie | 2026-12-21 |
 
 De gebruiker is Niels: verzamelt zelf, is geen ontwikkelaar, werkt op Windows 11, en heeft
 zijn hele verzameling inmiddels met de hand ingevoerd. Hij voegt er één à twee keer per
@@ -34,8 +36,7 @@ maand iets aan toe. Nederlandstalig; de app en alle teksten zijn Nederlands.
 - **Geen muntwaardes.** Bewust weggelaten: te veel onderhoud.
 - **Reguliere munten per ontwerp**, niet per jaartal. Nederland-Willem-Alexander is één
   vakje, of je er nu een uit 2015 of 2022 hebt.
-- **2026 blijft ontbreken** tot de ECB die jaarpagina publiceert. Aanvullen vanuit Wikipedia
-  is voorgesteld en afgewezen.
+- **Een jaar pas toevoegen als de ECB die jaarpagina publiceert**, niet vanuit Wikipedia.
 
 ---
 
@@ -82,8 +83,14 @@ await fetch('js/gewijzigd.js', { cache: 'reload' });
 location.reload();
 ```
 
-Screenshots werken niet in deze omgeving. Testen gaat via `javascript_tool`: DOM uitlezen,
-knoppen aanklikken, en resultaten terugsturen als object.
+Schermafdrukken werken inmiddels wel (`computer` met `screenshot`, na `resize_window` op
+`mobile`). Bekijk elke wijziging aan de vormgeving zo: de eerste keer dat dat gebeurde kwamen
+er meteen twee fouten uit die in de code niet opvielen. Overgangen tussen schermen lijken in
+het paneel halverwege stil te staan; dat komt door het paneel. Zet voor een geautomatiseerde
+test `document.startViewTransition = undefined`.
+
+Bestanden in `cache/` staan niet in git maar worden door de testserver wel aangeboden. Handig
+voor testscripts: `(await import('/cache/test.js')).default`.
 
 ---
 
@@ -93,12 +100,12 @@ knoppen aanklikken, en resultaten terugsturen als object.
 index.html          app shell, vijf tabbladen
 css/app.css         donker album-thema, goudaccenten
 js/
-  app.js            hash-router, back-upmelding
+  app.js            hash-router, scrollpositie, back-upmelding, updatemelding
   catalog.js        laadt data/coins.json, filter- en zoekfuncties
   db.js             IndexedDB: owned, photos, meta
   spec.js           vaste muntgegevens + opschriften per land
   photo.js          camera-invoer, verkleinen
-  ui.js             el(), coinTile met snelknop, coinGrid, toast
+  ui.js             el(), coinTile met snelknop, coinGrid, toast met "ongedaan maken"
   views/            album, mijn, zoek, detail, stats, instellingen
 data/
   coins.json        de catalogus die de app leest (gegenereerd)
@@ -115,11 +122,12 @@ tools/              scrapers en bouwscripts (Python)
 **Munt-id's zijn permanent.** `nl-2022-35-years-of-the-erasmus-programme` is de sleutel waar
 zijn vinkjes, notities en foto's aan hangen. Nooit hernoemen; gebruik `data/aliases.json`.
 De id's komen uit de Engelse ECB-titel, ook al is de weergave Nederlands — dat is bewust,
-want de brontitel is het stabiele anker.
+want de brontitel is het stabiele anker. `build_catalog.py` stopt als een bestaand id zou
+verdwijnen.
 
 **Vaste gegevens in code, niet in de catalogus.** Diameter, gewicht, samenstelling en de
-gemeenschappelijke keerzijde zijn voor alle 622 munten gelijk. Die staan in `js/spec.js`,
-niet 622 keer herhaald in `coins.json`.
+gemeenschappelijke keerzijde zijn voor alle munten gelijk. Die staan in `js/spec.js`,
+niet honderden keren herhaald in `coins.json`.
 
 **Vertalingen op vingerafdruk, niet op munt-id.** `data/nl/*.json` heeft als sleutel een
 SHA1 van de Engelse brontekst. Twee voordelen: de vijf gezamenlijke uitgiftes delen dezelfde
@@ -152,7 +160,7 @@ Nederlandse titels en jaarbereiken) en `data/nl/` (de vertalingen).
 Bijwerken zodra de ECB een nieuwe jaarpagina publiceert:
 
 ```bash
-python tools/scrape_comm.py --from 2004 --to 2027
+python tools/scrape_comm.py --from 2004 --to 2027 --refresh
 python tools/scrape_regular.py
 python tools/build_regular.py
 python tools/build_catalog.py
@@ -166,8 +174,8 @@ python tools/verify.py
 Verhoog daarna `VERSION` in `sw.js`.
 
 **Controles die echt iets zeggen.** `check_completeness.py` legt de telling per land naast
-Wikipedia. Bij de laatste run was elk verschil precies +1 of +2 — het maximum dat een land
-per jaar mag uitgeven — en die 26 ontbrekende munten zijn allemaal 2026. Een verschil groter
+Wikipedia. Bij de laatste run was elk verschil hoogstens 2 — het maximum dat een land per
+jaar mag uitgeven — samen 11 munten, vermoedelijk allemaal uit 2026. Een verschil groter
 dan 2 is wél verdacht en geeft exitcode 1. `verify.py` controleert of alle afbeeldingen,
 vlaggen, iconen en js-modules bestaan waar de app en de service worker ze verwachten.
 
@@ -223,11 +231,16 @@ Een model dat naar het *ontwerp* kijkt in plaats van naar letters zou wel werken
 verwaarloosbaar: ongeveer een halve cent per foto met Haiku 4.5 ($1/MTok in, $5/MTok uit),
 bij zijn gebruik een paar cent per jaar.
 
-Maar: de Messages API kan **niet** rechtstreeks vanuit een browser worden aangeroepen — geen
-CORS, geen `anthropic-dangerous-direct-browser-access`. Er is dus een klein tussenstukje op
-een server voor nodig (Cloudflare Workers gratis laag volstaat) plus een API-account met
-creditcard. Dat breekt met "geen server, geen abonnement", en de foto verlaat dan het
-toestel.
+**Correctie (21 december 2026):** hier stond dat de API niet rechtstreeks vanuit een browser
+kan worden aangeroepen. Dat klopt niet. De voorafcontrole van de browser (CORS-preflight) op
+`api.anthropic.com/v1/messages` slaagt met de header
+`anthropic-dangerous-direct-browser-access`. Een echte aanroep is niet getest. Een server is
+dus waarschijnlijk niet nodig. Wat wel blijft gelden: er is een API-account met betaling
+nodig, de foto verlaat het toestel, en de sleutel staat dan leesbaar op dat toestel. Zet hem
+dus nooit in de publieke repo, maar laat hem in de app invoeren.
+
+De keuze hieronder is gemaakt op basis van die onjuiste informatie en mag dus opnieuw worden
+voorgelegd. Controleer dan ook de modelnaam en prijzen; die zijn verouderd.
 
 Voorgelegd met die afwegingen; hij koos voor de eenvoudiger oplossing. Het staat open als
 hij het ooit toch wil.
@@ -284,14 +297,69 @@ inhoud altijd als JSON.
 
 ## Open punten
 
-- **2026 ontbreekt** tot de ECB die jaarpagina publiceert. Draai dan de scrape opnieuw en
-  laat `check_completeness.py` bevestigen dat de verschillen met Wikipedia verdwijnen.
+- **2026 kan nog groeien.** Binnengehaald op 21 december 2026 met 22 munten. Wikipedia telt er
+  11 meer (BE, FI, GR, HR, IE, LT, PT, SM). Haal de pagina later opnieuw op met `--refresh`.
 - **Vier Vaticaanse munten zonder foto**; lost zichzelf op als de ECB ze vrijgeeft.
 - **Echte AI-herkenning** staat open, zie hierboven.
 - **Munten zonder leesbaar opschrift** zijn nog een gat: "Welk land is dit?" werkt op tekst.
   Als hij daar vaker op vastloopt, is herkenning aan wapens of symbolen de volgende stap.
-- **Nog niet getest op een echt toestel**: de eigen foto bij een munt, en of het deelmenu
-  bij de back-up daadwerkelijk verschijnt.
+- **Nog niet getest op een echt toestel**: v10 als geheel, de eigen foto bij een munt, vegen
+  tussen munten, en of het deelmenu bij de back-up daadwerkelijk verschijnt.
+- Vertaling `152a018d2d5d` (Rijnland-Palts) noemt bewust František Chocholatý, terwijl de ECB
+  "Chocola Frantisek" schrijft. Dat lijkt een verschrijving van de ECB; de naam komt uit het
+  geheugen, niet uit een nagelopen bron.
+
+## Versie 10 (21 december 2026)
+
+Aanleiding: "kijk er nog eens met alle kennis van nu naar". Eerst is v9 veiliggesteld.
+
+**Terug naar v9.** Het git-label `v9-backup-2026-12-21` en de map
+`C:\Claude\Overig\Verzamelmap-backup-2026-12-21` (volledige kopie plus `muntenmap.bundle`).
+Zet je v9 terug op de site, geef `VERSION` in `sw.js` dan een **nieuw, hoger** nummer, anders
+halen telefoons hem niet op. `VERSION` en `SCHEMA` in `js/db.js` zijn expres gelijk gebleven:
+v9 kan de opslag en de back-ups van v10 lezen (getest). Houd dat zo.
+
+Wat er mis bleek in v9, en wat de les is:
+
+- **`hidden` werkte niet** op elementen met `display: flex` of `grid`. De back-upbalk stond er
+  daardoor altijd, ook leeg, en de terugpijl op elk scherm. Nu staat er een algemene
+  `[hidden]`-regel bovenaan de CSS.
+- **Terugzetten wiste eerst en las daarna.** Een schrijffout halverwege liet in een test 1 van
+  de 32 munten over. Nu zit alles in één transactie. Schrijf nooit in losse stappen.
+- **Een misklik op het vinkje wiste notitie en foto.** Nu met "Ongedaan maken".
+- **Een notitie kon een verwijderde munt terugzetten**, en het veld verlaten telde altijd als
+  wijziging. `setNote` doet nu niets als de munt weg is of de tekst gelijk.
+- **Bij snel wisselen van scherm** werd de tweede tik genegeerd en bleef het verkeerde staan.
+- **Terug uit een munt** bracht je bovenaan de lijst; nu op de plek waar je was.
+- **Zoeken op "vlag" gaf 289 munten**, omdat elke beschrijving de Europese vlag noemt.
+  Treffers in titel, land en jaar staan nu bovenaan, de rest onder een eigen kop.
+- **Zes munten uit 2024 misten oplage of datum** door een regelafbreking in het ECB-label.
+- `append()` zet `undefined` als tekst neer; `el()` slaat het over. Gebruik voor
+  voorwaardelijke onderdelen `el()` of een lege string.
+
+Nieuw: aantal exemplaren (`count` in de regel van een munt) met een filter "Dubbel", munt
+omdraaien, bladeren met pijlen of vegen, "Zelfde ontwerp, ander land" bij gezamenlijke
+uitgiften, en een melding als er een nieuwe app-versie klaarstaat.
+
+### Minder zeker dan het klinkt
+
+- Of de telefoon een iPhone of Android is, is nooit vastgesteld. Alles over iOS (opruimen na
+  zeven dagen, gescheiden opslag, `.txt` delen, de canvasgrens bij de scanner) komt uit
+  zoekresultaten of geheugen en is niet op een toestel getest.
+- "Een keer afsluiten is genoeg" bij bijwerken is alleen in een desktopbrowser gemeten.
+- In `COUNTRY_MARKS` zijn de volledige namen van AT, DE, FR, IT en NL uit het geheugen
+  ingevuld. Ook sommige randschriften en beginjaren in `tools/build_regular.py`, en de naam
+  Luc Luycx in `js/spec.js`, komen niet van de ECB.
+- De vertalingen zijn door Claude gemaakt en door niemand nagelezen.
+- De vormgeving is bekeken op schermafdrukken van een desktopbrowser op telefoonformaat, niet
+  op een telefoon zelf.
+
+### Repo
+
+- De repo is publiek en dit bestand staat ook leesbaar op de website. Zet er niets
+  persoonlijks in.
+- Het git-adres in deze repo (`niels@users.noreply.github.com`) is door Claude ingesteld en
+  hoort mogelijk bij een andere GitHub-gebruiker. Het account is `NdeB1809`.
 
 ---
 

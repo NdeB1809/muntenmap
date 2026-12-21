@@ -97,9 +97,9 @@ def main():
         else:
             print(
                 "\nElk verschil is hoogstens 2 - precies het maximum dat een land per jaar mag\n"
-                "uitgeven. De catalogus is dus compleet tot en met %d; wat ontbreekt zijn de\n"
-                "munten van %d, waarvoor de ECB nog geen jaarpagina online heeft gezet.\n"
-                "Draai deze controle opnieuw zodra die pagina verschijnt." % (latest, latest + 1))
+                "uitgeven. Dat past bij munten uit %d of later die wel zijn aangekondigd, maar\n"
+                "die de ECB nog niet op de jaarpagina heeft staan. Haal die pagina later opnieuw\n"
+                "op met scrape_comm.py --refresh." % latest)
     return 1 if any(abs(b - a) > 2 for _, a, b in diffs) else 0
 
 

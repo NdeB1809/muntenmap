@@ -1,6 +1,6 @@
 // Eigenschappen die voor élke 2-euromunt gelden, plus de gemeenschappelijke keerzijde.
 //
-// Deze gegevens staan niet per munt in de catalogus omdat ze voor alle 622 munten
+// Deze gegevens staan niet per munt in de catalogus omdat ze voor alle munten
 // identiek zijn; dat zou het databestand onnodig laten opzwellen.
 // Bron: Europese Centrale Bank, ecb.europa.eu/euro/coins/common.
 

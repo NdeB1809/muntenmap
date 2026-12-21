@@ -7,23 +7,25 @@ Geen account, geen abonnement, geen server: alles staat op je eigen apparaat.
 
 ## Wat erin zit
 
-- **622 munten**: 38 reguliere nationale zijden en 584 herdenkingsmunten (2004 t/m 2025)
+- **644 munten**: 38 reguliere nationale zijden en 606 herdenkingsmunten (2004 t/m 2026)
 - **25 uitgevers**: 21 eurolanden plus Andorra, Monaco, San Marino en Vaticaanstad
 - Per munt: officiële ECB-foto, wat erop staat, oplage, uitgiftedatum en randschrift,
   hoe zeldzaam de oplage is ten opzichte van de rest, de gemeenschappelijke keerzijde
   met afbeelding, en de fysieke kenmerken
-- Per munt van jou: een vinkje, een eigen foto en een notitie
-- Munten toevoegen met één tik op het plusje, zonder de munt te openen
+- Per munt van jou: een vinkje, het aantal exemplaren, een eigen foto en een notitie
+- Munten toevoegen met één tik op het plusje, zonder de munt te openen; per ongeluk
+  weggehaald is met één tik weer terug, inclusief notitie en foto
+- Tik op een munt om hem om te draaien, veeg voor de volgende
 - Werkt offline, ook zonder bereik
 
 ## De vijf schermen
 
 | Scherm | Waarvoor |
 |---|---|
-| **Album** | Bladeren per land, zien welke vakjes nog leeg zijn |
-| **Mijn map** | Alles wat je al hebt, bij elkaar: per land, op jaartal of op volgorde van toevoegen |
+| **Album** | Je stand, je laatste aanwinsten en alle landen; per land zie je welke vakjes nog leeg zijn |
+| **Mijn map** | Alles wat je al hebt, bij elkaar: per land, op jaartal, op volgorde van toevoegen, of alleen je dubbele |
 | **Zoeken** | Het scherm voor onderweg: tik de vlag en het jaartal aan, en je weet meteen of je de munt al hebt. Weet je niet welk land het is, dan zoek je het op aan het opschrift |
-| **Voortgang** | Kaart van Europa die inkleurt, totalen en de stand per jaar |
+| **Voortgang** | Kaart van Europa die inkleurt, waar je er bijna bent, je munten met de kleinste oplage en de stand per jaar |
 | **Meer** | Back-up, offline zetten, opslagstatus en bronvermelding |
 
 ## Op je telefoon zetten
@@ -31,7 +33,7 @@ Geen account, geen abonnement, geen server: alles staat op je eigen apparaat.
 Open de URL in Safari (iPhone) of Chrome (Android) en kies **Deel → Zet op beginscherm**.
 Daarna start hij als een echte app: schermvullend, en offline bruikbaar.
 
-Tik in het scherm **Meer** op *Alle muntfoto's offline zetten* als je zonder bereik wilt
+Tik in het scherm **Meer** op *Muntfoto's offline zetten* als je zonder bereik wilt
 kunnen bladeren. Dat is ongeveer 30 MB — doe het op wifi.
 
 ## Back-up: belangrijk
@@ -69,7 +71,7 @@ omdat browsers ES-modules en service workers dan blokkeren.
 Zodra de ECB een nieuwe jaarpagina publiceert:
 
 ```bash
-python tools/scrape_comm.py --from 2004 --to 2027
+python tools/scrape_comm.py --from 2004 --to 2027 --refresh
 python tools/scrape_regular.py
 python tools/build_regular.py
 python tools/build_catalog.py            # past data/nl/ toe
@@ -128,7 +130,7 @@ iets meer als een leeg vakje ogen (`.coin-grid.album`), bij zoeken en in je eige
 staat alles op volle sterkte (`.coin-grid.bright`).
 
 **Vaste muntgegevens staan in code, niet in de catalogus.** Diameter, gewicht, samenstelling
-en de gemeenschappelijke keerzijde zijn voor alle 622 munten identiek; die 622 keer herhalen
+en de gemeenschappelijke keerzijde zijn voor alle munten identiek; die honderden keren herhalen
 zou `coins.json` onnodig laten opzwellen. Ze staan daarom in `js/spec.js`. Daar zit ook de
 regel welke keerzijde bij welk jaar hoort: het nieuwe ontwerp geldt vanaf 2007, behalve voor
 Italië, San Marino, Vaticaanstad, Oostenrijk en Portugal — die stapten pas in 2008 over.
@@ -138,6 +140,8 @@ Italië, San Marino, Vaticaanstad, Oostenrijk en Portugal — die stapten pas in
 De `id` van een munt (`nl-2022-35-years-of-the-erasmus-programme`) is de sleutel waar je
 vinkjes, notities en foto's aan hangen. Verander die na publicatie nooit meer. Moet er
 toch iets hernoemd worden, zet dan `"oude-id": "nieuwe-id"` in `data/aliases.json`.
+`build_catalog.py` weigert te bouwen als een bestaand id zou verdwijnen, en de app verhuist
+bij het opstarten je gegevens naar het nieuwe id.
 
 ## Bron en verantwoording
 
@@ -153,9 +157,9 @@ gedetailleerd wapen toch een vlekje.
 
 ## Bekende beperkingen
 
-- **2026 ontbreekt.** De ECB had ten tijde van de laatste scrape nog geen jaarpagina voor
-  2026 online. `check_completeness.py` bevestigt dat er verder niets mist: elk verschil met
-  Wikipedia is hoogstens twee munten, precies wat een land in één jaar mag uitgeven.
+- **2026 kan nog groeien.** De ECB toont op 21 december 2026 22 munten van dat jaar. Op
+  Wikipedia staan er 11 meer; bij geen enkel land is het verschil groter dan de twee munten
+  die een land per jaar mag uitgeven.
 - **Vier Vaticaanse munten hebben geen foto**, omdat de ECB daar zelf nog een
   'coming soon'-plaatje toont. Ze staan wel in de catalogus, met de melding
   *afbeelding volgt*.
@@ -176,10 +180,8 @@ gedetailleerd wapen toch een vlekje.
   maar 2 van de 9. Dat is geen afstelkwestie meer maar het verkeerde gereedschap.
 
   Wat wél zou werken is een AI-model dat naar het ontwerp kijkt in plaats van naar letters.
-  Dat kost ongeveer een halve cent per foto, maar kan niet rechtstreeks vanuit de browser:
-  daar is een klein tussenstukje op een server voor nodig plus een API-sleutel. Bewust niet
-  gedaan, omdat het breekt met 'geen server, geen abonnement' en de foto dan het toestel
-  verlaat.
+  Dat vraagt een betaald API-account en stuurt de foto naar een dienst. Bewust niet gedaan,
+  omdat het breekt met 'geen abonnement' en 'alles blijft op je toestel'.
 
   In plaats daarvan zit er nu **'Welk land is dit?'** in het zoekscherm: een lijst met per
   land het opschrift zoals het op de munt staat, gegroepeerd op schrift. Dat dekt het enige

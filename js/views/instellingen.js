@@ -2,10 +2,14 @@
 
 import * as cat from '../catalog.js';
 import * as db from '../db.js';
-import { el, toast } from '../ui.js';
+import { pick } from '../photo.js';
+import { el, kop, plural, toast } from '../ui.js';
 
-const fmtBytes = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : 'nog nooit');
+const BULK = 'muntenmap-bulk';     // zelfde naam als BULK_CACHE in sw.js
+
+const fmtBytes = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(0)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} MB` : `${Math.round(n / 1e3)} kB`);
+const fmtDate = (iso) => new Date(iso).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
+const meld = (naam) => document.dispatchEvent(new CustomEvent(naam));
 
 function download(name, text) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -57,172 +61,170 @@ function shareKandidaten(name, text) {
   });
 }
 
-export async function view(root, setHead) {
-  setHead('Meer', 'Back-up en verantwoording');
+/** Een knop die tijdens zijn werk uit staat en daarna altijd weer aan gaat. */
+function knop(tekst, werk, klasse = '') {
+  const b = el('button', { class: `btn btn-wide ${klasse}`, type: 'button', text: tekst });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      await werk(b);
+    } catch (err) {
+      console.error(err);
+      alert(err.message || 'Er ging iets mis.');
+    } finally {
+      b.disabled = false;
+    }
+  });
+  return b;
+}
 
-  const [owned, status, estimate, persisted] = await Promise.all([
+async function maakBackup() {
+  const data = await db.exportBackup();
+  const hoe = await bewaar(`muntenmap-backup-${new Date().toLocaleDateString('sv-SE')}.json`, JSON.stringify(data));
+  if (hoe === 'afgebroken') {
+    toast('Geen back-up gemaakt');               // niets bewaard, dus niet als back-up tellen
+    return;
+  }
+  await db.markExported();
+  toast(hoe === 'gedeeld' ? 'Back-up verstuurd' : 'Back-up gedownload');
+  meld('rerender');
+}
+
+async function zetTerug() {
+  const file = await pick({ accept: '.json,.txt,application/json,text/plain' });
+  if (!file) return;
+  const data = db.leesBackup(await file.text());
+  const nu = (await db.ownedIds()).size;
+  const van = data.exportedAt ? ` van ${fmtDate(data.exportedAt)}` : '';
+  // Beide aantallen noemen: een te oude back-up herken je daaraan meteen.
+  if (!confirm(`Deze back-up${van} bevat ${plural(data.owned.length, 'munt', 'munten')}`
+    + `${data.photos.length ? ` en ${plural(data.photos.length, 'foto', "foto's")}` : ''}.\n\n`
+    + `Op dit apparaat staan er nu ${nu}. Die worden vervangen. Doorgaan?`)) return;
+
+  const { munten, fotosMislukt } = await db.importBackup(data);
+  await db.migreerIds(cat.resolveId);
+  toast(`${plural(munten, 'munt', 'munten')} teruggezet`
+    + (fotosMislukt ? `; ${plural(fotosMislukt, 'foto was', "foto's waren")} onleesbaar` : ''));
+  meld('collection-changed');
+  meld('rerender');
+}
+
+/** Welke muntfoto's staan nog niet offline klaar? */
+async function offlineStand() {
+  const urls = [...cat.coins().filter((c) => c.imageUrl).map((c) => c.image), 'common-oud', 'common-nieuw']
+    .flatMap((i) => [`img/thumb/${i}.webp`, `img/full/${i}.webp`]);
+  const cache = await caches.open(BULK);
+  const heb = new Set((await cache.keys()).map((r) => r.url));
+  return { cache, totaal: urls.length, mist: urls.filter((u) => !heb.has(new URL(u, document.baseURI).href)) };
+}
+
+export async function view(root, setHead) {
+  setHead('Meer', 'Back-up en instellingen');
+
+  const kanCache = 'caches' in window;
+  const [owned, status, estimate, persisted, offline, versie] = await Promise.all([
     db.ownedIds(),
     db.backupStatus({ drempel: 3, dagen: 7 }),
-    db.storageEstimate(),
-    navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(null),
+    db.storageEstimate().catch(() => null),
+    navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : null,
+    kanCache ? offlineStand().catch(() => null) : null,
+    kanCache ? caches.keys().then((ks) => ks.map((k) => (/^muntenmap-shell-(v\d+)$/.exec(k) || [])[1]).filter(Boolean).pop()) : null,
   ]);
-  const { changes, lastExportAt: lastExport, days } = status;
-
-  const ouderdom = !lastExport
-    ? 'nog nooit'
-    : days === 0 ? 'vandaag' : days === 1 ? 'gisteren' : `${days} dagen geleden`;
-
-  // Kan dit toestel bestanden delen? Dan is het deelmenu handiger dan een download.
-  const kanDelen = shareKandidaten('proef.json', '{}').length > 0;
+  const { changes, lastExportAt, days } = status;
 
   // -- back-up
-  root.append(el('p', { class: 'section-title', text: 'Back-up' }));
-  root.append(el('div', { class: 'card' },
-    el('p', { class: 'prose', style: 'margin:0 0 12px',
-      html: `Je verzameling staat alleen op dit apparaat. Bewaar het back-upbestand ergens veilig, `
-          + `bijvoorbeeld in OneDrive of Google Drive.`
-          + (kanDelen
-            ? ` Je krijgt het deelmenu van je telefoon, waarin je OneDrive kunt kiezen.`
-            : ` Het bestand wordt naar je downloadmap opgeslagen.`)
-          + `<br><br>`
-          + `<b>${owned.size}</b> munten afgevinkt · laatste back-up: <b>${ouderdom}</b>`
-          + (lastExport ? ` <span style="color:var(--text-mute)">(${fmtDate(lastExport)})</span>` : '')
-          + (changes
-            ? `<br><span style="color:var(--warn)">${changes === 1 ? '1 wijziging' : changes + ' wijzigingen'} nog niet bewaard</span>`
-            : '')
-          + (status.nodig ? `<br><b style="color:var(--warn)">Tijd voor een back-up.</b>` : '') }),
+  const ouderdom = !lastExportAt ? 'Op dit apparaat is nog geen back-up gemaakt'
+    : `Laatste back-up ${days === 0 ? 'vandaag' : days === 1 ? 'gisteren' : `${days} dagen geleden`}`;
+  const veilig = !!lastExportAt && !changes;
+  const kanDelen = shareKandidaten('proef.json', '{}').length > 0;
+
+  root.append(kop('Back-up'), el('div', { class: 'card' },
+    el('div', { class: 'status ' + (veilig ? 'goed' : status.nodig || (owned.size && !lastExportAt) ? 'let-op' : '') },
+      el('b', { text: veilig ? 'Alles staat in je back-up'
+        : changes ? `${plural(changes, 'wijziging', 'wijzigingen')} nog niet bewaard`
+          : owned.size ? 'Maak een back-up van je verzameling' : 'Nog niets te bewaren' }),
+      el('span', { text: ouderdom + (lastExportAt ? ` (${fmtDate(lastExportAt)})` : '') })),
+    el('p', { class: 'prose' }, `Je ${plural(owned.size, 'munt staat', 'munten staan')} alleen op dit apparaat. Bewaar het `
+      + `back-upbestand ergens anders, bijvoorbeeld in OneDrive of Google Drive. `
+      + (kanDelen ? 'Je kiest zelf waarheen in het deelmenu van je telefoon.' : 'Het bestand komt in je downloadmap.')),
     el('div', { class: 'btn-row' },
-      el('button', {
-        class: 'btn btn-gold btn-wide', type: 'button',
-        text: kanDelen ? 'Back-up opslaan of versturen' : 'Back-up downloaden',
-        onclick: async (e) => {
-          e.currentTarget.disabled = true;
-          try {
-            const data = await db.exportBackup();
-            const stamp = new Date().toISOString().slice(0, 10);
-            const hoe = await bewaar(`muntenmap-backup-${stamp}.json`, JSON.stringify(data));
-            if (hoe === 'afgebroken') {
-              toast('Geen back-up gemaakt');
-              return;                       // niets bewaard, dus niet als back-up tellen
-            }
-            await db.markExported();
-            toast(hoe === 'gedeeld' ? 'Back-up verstuurd' : 'Back-up gedownload');
-            rerender();
-          } finally {
-            e.currentTarget.disabled = false;
-          }
-        },
-      }),
-      el('button', {
-        class: 'btn btn-wide', type: 'button', text: 'Back-up terugzetten',
-        onclick: () => {
-          const input = el('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', style: 'display:none' });
-          input.addEventListener('change', async () => {
-            const file = input.files && input.files[0];
-            input.remove();
-            if (!file) return;
-            if (!confirm('Dit vervangt je huidige verzameling op dit apparaat door de inhoud van het bestand. Doorgaan?')) return;
-            try {
-              const n = await db.importBackup(JSON.parse(await file.text()));
-              toast(`${n} munten teruggezet`);
-              document.dispatchEvent(new CustomEvent('collection-changed'));
-              rerender();
-            } catch (err) {
-              alert('Terugzetten mislukt: ' + err.message);
-            }
-          }, { once: true });
-          document.body.append(input);
-          input.click();
-        },
-      }))));
+      knop(kanDelen ? 'Back-up opslaan of versturen' : 'Back-up downloaden', maakBackup, 'btn-gold'),
+      knop('Back-up terugzetten', zetTerug))));
 
   // -- offline
-  root.append(el('p', { class: 'section-title', text: 'Offline gebruiken' }));
-  const offlineStatus = el('p', { class: 'prose', style: 'margin:0 0 12px',
-    text: 'De app en de catalogus werken al offline. Zet ook alle muntfoto\'s klaar '
-        + '(ongeveer 30 MB) als je zonder bereik wilt kunnen bladeren — doe dit op wifi.' });
-  root.append(el('div', { class: 'card' }, offlineStatus, el('button', {
-    class: 'btn btn-wide', type: 'button', text: 'Alle muntfoto\'s offline zetten',
-    onclick: async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      const urls = cat.coins().filter((x) => x.imageUrl)
-        .flatMap((x) => [`img/thumb/${x.image}.webp`, `img/full/${x.image}.webp`]);
-      try {
-        const cache = await caches.open('muntenmap-bulk');
-        let done = 0;
-        for (let i = 0; i < urls.length; i += 20) {
-          await cache.addAll(urls.slice(i, i + 20));
-          done = Math.min(urls.length, i + 20);
-          offlineStatus.textContent = `Bezig: ${done} van ${urls.length} afbeeldingen…`;
-        }
-        offlineStatus.textContent = `Klaar. Alle ${urls.length} afbeeldingen staan offline klaar.`;
-        toast('Alles offline beschikbaar');
-      } catch (err) {
-        offlineStatus.textContent = 'Niet alles kon worden opgeslagen: ' + err.message;
-        btn.disabled = false;
-      }
-    },
-  })));
+  if (offline) {
+    const tekst = el('p', { class: 'prose' });
+    const toon = (mist) => {
+      tekst.textContent = !mist ? 'De hele app werkt zonder internet, inclusief alle muntfoto\'s.'
+        : `De app en de catalogus werken al zonder internet. Van de muntfoto's ${mist === offline.totaal ? 'staat nog niets' : `staan er nog ${mist} niet`} klaar`
+          + `${mist === offline.totaal ? ' (samen ongeveer 30 MB)' : ''}. Doe dit op wifi.`;
+    };
+    toon(offline.mist.length);
+    const kaart = el('div', { class: 'card' }, tekst);
+    if (offline.mist.length) {
+      const b = knop('Muntfoto\'s offline zetten', async () => {
+        const mislukt = [];
+        const rij = [...offline.mist];
+        let klaar = 0;
+        const werker = async () => {
+          for (let u = rij.shift(); u; u = rij.shift()) {
+            try {
+              const res = await fetch(u);
+              if (!res.ok) throw new Error(res.status);
+              await offline.cache.put(u, res);
+            } catch { mislukt.push(u); }
+            klaar += 1;
+            if (klaar % 10 === 0) tekst.textContent = `Bezig: ${klaar} van ${offline.mist.length} foto's…`;
+          }
+        };
+        await Promise.all(Array.from({ length: 8 }, werker));
+        offline.mist = mislukt;
+        toon(mislukt.length);
+        toast(mislukt.length ? `${mislukt.length} foto's zijn niet gelukt; probeer het nog eens` : 'Alles staat offline klaar');
+        if (!mislukt.length) b.remove();
+      });
+      kaart.append(b);
+    }
+    root.append(kop('Zonder internet'), kaart);
+  }
 
   // -- opslag
-  root.append(el('p', { class: 'section-title', text: 'Opslag op dit apparaat' }));
-  const storageCard = el('div', { class: 'card' },
-    el('p', { class: 'prose', style: 'margin:0',
-      html: (estimate ? `Gebruikt: <b>${fmtBytes(estimate.usage || 0)}</b> van ongeveer ${fmtBytes(estimate.quota || 0)} beschikbaar.<br>` : '')
-          + (persisted === true
-            ? 'De browser is gevraagd deze gegevens te bewaren en heeft dat toegezegd.'
-            : 'De browser heeft nog niet toegezegd deze gegevens permanent te bewaren. '
-              + 'Zet de app op je beginscherm, tik hieronder op de knop, en maak regelmatig een back-up.')
-          + '<br><br><span style="color:var(--text-mute)">Op een iPhone mag het systeem de opslag van een app '
-          + 'opruimen die zeven dagen niet geopend is. Gebruik je de app maar af en toe, dan is een back-up in '
-          + 'OneDrive of Drive je enige echte zekerheid.</span>' }));
-  if (persisted !== true) {
-    storageCard.append(el('button', {
-      class: 'btn btn-wide', type: 'button', style: 'margin-top:12px', text: 'Vraag de browser om te bewaren',
-      onclick: async (e) => {
-        const ok = await db.requestPersistence();
-        toast(ok ? 'De browser bewaart je gegevens nu' : 'De browser gaf geen toestemming');
-        e.currentTarget.disabled = true;
-      },
+  const opslag = el('div', { class: 'card' },
+    el('p', { class: 'prose' },
+      persisted === true
+        ? 'De browser heeft toegezegd je gegevens niet zomaar op te ruimen.'
+        : 'De browser heeft nog niet toegezegd je gegevens te bewaren. Zet de app op je beginscherm en maak regelmatig een back-up.',
+      estimate && ` In gebruik: ${fmtBytes(estimate.usage || 0)}.`),
+    el('p', { class: 'prose muted', text: 'Op een iPhone mag het systeem de opslag opruimen van een app die zeven dagen niet geopend is. '
+      + 'Gebruik je de app maar af en toe, dan is een back-up elders je enige echte zekerheid.' }));
+  if (persisted === false) {
+    opslag.append(knop('Vraag de browser om te bewaren', async () => {
+      toast(await db.requestPersistence() ? 'De browser bewaart je gegevens nu' : 'De browser gaf geen toestemming');
+      meld('rerender');
     }));
   }
-  root.append(storageCard);
+  root.append(kop('Opslag op dit apparaat'), opslag);
 
-  // -- catalogus
+  // -- catalogus en bron
   const c = cat.catalog();
-  root.append(el('p', { class: 'section-title', text: 'Catalogus' }));
-  root.append(el('div', { class: 'card' },
-    el('p', { class: 'prose', style: 'margin:0',
-      html: `<b>${c.counts.total}</b> munten: ${c.counts.regular} reguliere nationale zijden en `
-          + `${c.counts.commemorative} herdenkingsmunten, van ${c.counts.issuers} uitgevers. `
-          + `Jaren ${c.years[0]} tot en met ${c.years[c.years.length - 1]}.<br>`
-          + `Versie van de catalogus: ${c.version}.` })));
-
-  // -- bron
-  root.append(el('p', { class: 'section-title', text: 'Bron en verantwoording' }));
-  root.append(el('div', { class: 'card' },
-    el('p', { class: 'prose', style: 'margin:0' },
-      'Alle muntafbeeldingen, beschrijvingen, oplagecijfers en uitgiftedata komen van de ',
+  root.append(kop('Over deze app'), el('div', { class: 'card' },
+    el('p', { class: 'prose' }, el('b', { text: `${c.counts.total} munten` }),
+      ` van ${c.counts.issuers} uitgevers: ${c.counts.regular} reguliere nationale zijden en ${c.counts.commemorative} `
+      + `herdenkingsmunten, van ${c.years[0]} tot en met ${c.years[c.years.length - 1]}.`),
+    el('p', { class: 'prose' },
+      'Alle muntafbeeldingen, beschrijvingen, oplagen en uitgiftedata komen van de ',
       el('a', { href: 'https://www.ecb.europa.eu/euro/coins/html/index.en.html', target: '_blank', rel: 'noopener', text: 'Europese Centrale Bank' }),
-      '. De ECB staat vrij hergebruik toe mits de bron wordt vermeld. Deze app is niet van de ECB '
-      + 'en houdt bewust geen muntwaardes bij.')));
+      ', die hergebruik toestaat mits de bron wordt vermeld. Deze app is niet van de ECB en houdt bewust geen muntwaardes bij.'),
+    el('p', { class: 'prose muted', text: `Catalogus ${c.version}${versie ? ` · app ${versie}` : ''}` })));
 
   // -- alles wissen
-  root.append(el('p', { class: 'section-title', text: 'Opnieuw beginnen' }));
-  root.append(el('button', {
-    class: 'btn btn-wide', type: 'button', text: 'Mijn verzameling wissen',
-    onclick: async () => {
-      if (!confirm('Alle vinkjes, notities en foto\'s op dit apparaat worden gewist. Dit kan niet ongedaan worden gemaakt. Doorgaan?')) return;
-      await db.wipe();
-      toast('Verzameling gewist');
-      document.dispatchEvent(new CustomEvent('collection-changed'));
-      rerender();
-    },
-  }));
-
-  // app.js luistert hierop en tekent het huidige scherm opnieuw.
-  function rerender() {
-    document.dispatchEvent(new CustomEvent('rerender'));
-  }
+  root.append(kop('Opnieuw beginnen'), knop('Mijn verzameling wissen', async () => {
+    if (!confirm(`Alle ${plural(owned.size, 'munt', 'munten')}, notities en foto's op dit apparaat worden gewist. `
+      + `Dit kan niet ongedaan worden gemaakt.${changes ? `\n\nLet op: ${plural(changes, 'wijziging staat', 'wijzigingen staan')} nog niet in een back-up.` : ''}`
+      + '\n\nDoorgaan?')) return;
+    await db.wipe();
+    toast('Verzameling gewist');
+    meld('collection-changed');
+    meld('rerender');
+  }, 'btn-danger'));
 }

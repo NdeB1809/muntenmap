@@ -1,197 +1,230 @@
-// Muntdetail: grote afbeelding, alle specificaties, afvinken, eigen foto en notitie.
+// Muntdetail: grote munt die je kunt omdraaien, afvinken, je eigen exemplaar en de gegevens.
 
 import * as cat from '../catalog.js';
 import * as db from '../db.js';
-import { capture } from '../photo.js';
+import { pick, shrink } from '../photo.js';
 import { PHYSICAL, commonSides, mintageContext } from '../spec.js';
-import { el, flagSrc, formatMintage, toast } from '../ui.js';
+import { ICON, buren, el, flag, formatMintage, kop, leeg, toast, uitklap, wissel } from '../ui.js';
 
-const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg>';
-const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const alineas = (tekst) => (tekst || '').split(/\n{2,}/).filter(Boolean).map((p) => el('p', { text: p }));
 
-function spec(key, value) {
-  if (!value) return null;
-  return el('div', {}, el('div', { class: 'k', text: key }), el('div', { class: 'v', text: value }));
-}
+const tabel = (rijen) => el('dl', { class: 'specs' }, rijen
+  .filter(([, v]) => v)
+  .map(([k, v]) => el('div', {}, el('dt', { text: k }), el('dd', {}, v))));
 
-/** De onvertaalde ECB-tekst, uitklapbaar - handig om een vertaling na te lopen. */
-function original(coin) {
-  if (!coin.descriptionEn) return null;
-  const body = el('div', { class: 'prose', hidden: true, style: 'margin-top:10px' },
-    el('p', { text: coin.titleEn, style: 'color:var(--text-mute)' }),
-    ...coin.descriptionEn.split(/\n{2,}/).filter(Boolean).map((p) => el('p', { text: p })));
-  const btn = el('button', {
-    class: 'btn btn-wide', type: 'button', style: 'margin-top:12px',
-    text: 'Toon de originele ECB-tekst',
-    onclick: () => {
-      body.hidden = !body.hidden;
-      btn.textContent = body.hidden ? 'Toon de originele ECB-tekst' : 'Verberg de originele ECB-tekst';
-    },
+/** De munt zelf: tikken draait hem om, vegen gaat naar de vorige of volgende. */
+function munt(coin, sides, blader) {
+  const keer = sides[sides.length - 1];
+  const zijde = (src, alt, extra) => el('div', { class: 'hero-side ' + extra, style: `background-image:url("img/thumb/${src}.webp")` },
+    el('img', { src: `img/full/${src}.webp`, alt }));
+
+  const coinEl = el('button', { class: 'hero-coin', type: 'button', 'aria-label': 'Munt omdraaien' },
+    el('span', { class: 'hero-flip' },
+      coin.imageUrl
+        ? zijde(coin.image, `De munt ${coin.title} van ${coin.issuerName}`, 'voor')
+        : el('div', { class: 'hero-side voor' }, el('div', { class: 'coin-none', text: 'De ECB heeft van deze munt nog geen afbeelding vrijgegeven.' })),
+      zijde(keer.id, 'De gemeenschappelijke zijde', 'achter')));
+
+  const bijschrift = el('p', { class: 'hero-hint' });
+  const teken = () => {
+    const om = coinEl.classList.contains('om');
+    bijschrift.innerHTML = ICON.draai;
+    bijschrift.append(om ? 'Gemeenschappelijke zijde' : 'Tik op de munt om hem om te draaien');
+  };
+  teken();
+
+  let start = null;
+  let geveegd = false;
+  coinEl.addEventListener('touchstart', (e) => {
+    geveegd = false;
+    start = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null;
+  }, { passive: true });
+  coinEl.addEventListener('touchend', (e) => {
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start[0];
+    const dy = e.changedTouches[0].clientY - start[1];
+    start = null;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    geveegd = true;                              // geen omdraaien aan het eind van een veeg
+    blader(dx < 0 ? 'volgende' : 'vorige');
   });
-  return el('div', {}, btn, body);
+  coinEl.addEventListener('click', () => {
+    if (geveegd) { geveegd = false; return; }
+    coinEl.classList.toggle('om');
+    teken();
+  });
+  return { coinEl, bijschrift };
 }
 
 export async function view(root, setHead, id) {
   const coin = cat.byId(id);
   if (!coin) {
     setHead('Niet gevonden');
-    root.append(el('p', { class: 'empty', text: 'Deze munt staat niet in de catalogus.' }));
-    return;
+    root.append(leeg('Deze munt staat niet in de catalogus.'));
+    return undefined;
   }
 
-  let row = await db.get('owned', coin.id);
-  let have = !!row;
-  setHead(coin.issuerName, `${coin.yearLabel} · 2 euro`);
+  const rows = await db.ownedMap();
+  let row = rows.get(coin.id) || null;
+  const buur = buren(coin.id);
+  setHead(coin.issuerName, buur.plek ? `${buur.plek} van ${buur.totaal}` : coin.yearLabel);
 
-  // -- afbeelding
-  const hero = el('div', { class: 'detail-hero' + (have ? ' have' : '') });
-  if (coin.imageUrl) {
-    hero.append(el('img', { src: `img/full/${coin.image}.webp`, alt: `De ${coin.title}-munt van ${coin.issuerName}` }));
-  } else {
-    hero.append(el('div', { class: 'coin-none', text: 'De ECB heeft van deze munt nog geen afbeelding vrijgegeven.' }));
+  // -- afbeelding en bladeren
+  const blader = (kant) => {
+    if (buur[kant]) document.dispatchEvent(new CustomEvent('vervang-route', { detail: `#/munt/${buur[kant]}` }));
+  };
+  const sides = commonSides(coin);
+  const { coinEl, bijschrift } = munt(coin, sides, blader);
+  const pijl = (kant, icoon, label) => el('button', {
+    class: 'hero-nav', type: 'button', html: icoon, 'aria-label': label,
+    disabled: !buur[kant], style: buur.plek ? null : 'visibility:hidden', onclick: () => blader(kant),
+  });
+  const hero = el('div', { class: 'hero' },
+    pijl('vorige', ICON.links, 'Vorige munt'), coinEl, pijl('volgende', ICON.rechts, 'Volgende munt'));
+
+  // -- mijn exemplaar
+  const ownBlock = el('div', {});
+  let bewaarNotitie = async () => {};
+
+  async function tekenEigen() {
+    if (!row) { ownBlock.replaceChildren(); bewaarNotitie = async () => {}; return; }
+
+    const url = await db.photoUrl(row.photoId);
+    const foto = async (camera) => {
+      try {
+        const file = await pick({ camera });
+        if (!file) return;
+        row = await db.setPhoto(coin.id, await shrink(file));
+        toast('Foto opgeslagen');
+        klaar();
+      } catch (err) {
+        toast(err.message || 'De foto kon niet worden opgeslagen.');
+      }
+    };
+    const klaar = () => {
+      document.dispatchEvent(new CustomEvent('collection-changed'));
+      return tekenEigen();
+    };
+
+    const note = el('textarea', {
+      class: 'field', rows: 2,
+      placeholder: 'Notitie, bijvoorbeeld: wisselgeld in Lissabon, mei 2026',
+      'aria-label': 'Notitie bij deze munt',
+    });
+    note.value = row.note || '';
+    let timer = null;
+    bewaarNotitie = async () => {
+      clearTimeout(timer);
+      if (!row || note.value === (row.note || '')) return;
+      row = (await db.setNote(coin.id, note.value)) || row;
+      document.dispatchEvent(new CustomEvent('collection-changed'));
+    };
+    note.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(bewaarNotitie, 700); });
+    note.addEventListener('blur', () => bewaarNotitie());
+
+    const getal = el('b', { text: db.aantal(row), 'aria-live': 'polite' });
+    const stapKnop = (icoon, label, d) => el('button', {
+      type: 'button', html: icoon, 'aria-label': label,
+      onclick: async () => {
+        const n = db.aantal(row) + d;
+        if (n < 1 || n > 999) return;
+        row = (await db.setCount(coin.id, n)) || row;
+        getal.textContent = db.aantal(row);
+        minder.disabled = db.aantal(row) < 2;
+        document.dispatchEvent(new CustomEvent('collection-changed'));
+      },
+    });
+    const minder = stapKnop(ICON.min, 'Eén exemplaar minder', -1);
+    minder.disabled = db.aantal(row) < 2;
+
+    ownBlock.replaceChildren(el('div', { class: 'card own' },
+      el('div', { class: 'own-count' },
+        el('span', { text: 'Aantal exemplaren' }),
+        el('div', { class: 'stepper' }, minder, getal, stapKnop(ICON.plus, 'Eén exemplaar meer', 1))),
+      note,
+      url && el('img', {
+        class: 'own-photo', src: url, alt: 'Foto van mijn eigen munt',
+        onload: () => URL.revokeObjectURL(url),
+      }),
+      el('div', { class: 'btn-pair' },
+        el('button', { class: 'btn', type: 'button', text: url ? 'Nieuwe foto' : 'Foto maken', onclick: () => foto(true) }),
+        el('button', { class: 'btn', type: 'button', text: 'Kies een foto', onclick: () => foto(false) }),
+        url && el('button', {
+          class: 'btn', type: 'button', text: 'Wis foto',
+          onclick: async () => {
+            if (!confirm('Je foto van deze munt verwijderen?')) return;
+            row = await db.setPhoto(coin.id, null);
+            toast('Foto verwijderd');
+            klaar();
+          },
+        })),
+      row.ownedAt && el('p', { class: 'own-date', text: 'In je map sinds '
+        + new Date(row.ownedAt).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }) })));
   }
 
   // -- knop 'heb ik'
-  const toggle = el('button', { class: 'toggle-have' + (have ? ' on' : ''), type: 'button' });
-  const paint = () => {
-    toggle.innerHTML = (have ? CHECK : PLUS) + `<span>${have ? 'In mijn verzameling' : 'Toevoegen aan verzameling'}</span>`;
-    toggle.classList.toggle('on', have);
-    hero.classList.toggle('have', have);
+  const toggle = el('button', { class: 'toggle-have', type: 'button' });
+  const teken = () => {
+    toggle.innerHTML = (row ? ICON.check : ICON.plus) + `<span>${row ? 'In mijn verzameling' : 'Toevoegen aan verzameling'}</span>`;
+    toggle.classList.toggle('on', !!row);
+    coinEl.classList.toggle('have', !!row);
   };
   toggle.addEventListener('click', async () => {
-    have = !have;
-    paint();
-    await db.setOwned(coin.id, have);
-    if (have) db.requestPersistence();
-    row = await db.get('owned', coin.id);
-    ownBlock.replaceChildren(...(await ownParts()));
-    toast(have ? 'Toegevoegd aan je verzameling' : 'Uit je verzameling gehaald');
-    document.dispatchEvent(new CustomEvent('collection-changed'));
+    toggle.disabled = true;
+    await bewaarNotitie();                       // zodat 'ongedaan maken' de laatste tekst terugzet
+    await wissel(coin, !row);
+    row = (await db.get('owned', coin.id)) || null;
+    teken();
+    await tekenEigen();
+    toggle.disabled = false;
   });
-  paint();
+  teken();
+  await tekenEigen();
 
-  // -- eigen foto en notitie (alleen zinvol als je de munt hebt)
-  const ownBlock = el('div', {});
-
-  async function ownParts() {
-    if (!have) return [];
-    const parts = [el('p', { class: 'section-title', text: 'Mijn exemplaar' })];
-
-    const url = await db.photoUrl(row && row.photoId);
-    if (url) {
-      parts.push(el('img', { class: 'own-photo', src: url, alt: 'Foto van mijn eigen munt' }));
-    }
-
-    parts.push(el('div', { class: 'btn-row', style: 'margin-top:10px' },
-      el('button', {
-        class: 'btn btn-wide', type: 'button',
-        text: url ? 'Nieuwe foto maken' : 'Foto van mijn munt maken',
-        onclick: async (e) => {
-          const btn = e.currentTarget;
-          btn.disabled = true;
-          try {
-            const blob = await capture();
-            if (blob) {
-              await db.setPhoto(coin.id, blob);
-              row = await db.get('owned', coin.id);
-              ownBlock.replaceChildren(...(await ownParts()));
-              toast('Foto opgeslagen');
-            }
-          } catch (err) {
-            toast(err.message || 'De foto kon niet worden opgeslagen.');
-          } finally {
-            btn.disabled = false;
-          }
-        },
-      }),
-      url && el('button', {
-        class: 'btn btn-wide', type: 'button', text: 'Foto verwijderen',
-        onclick: async () => {
-          await db.setPhoto(coin.id, null);
-          row = await db.get('owned', coin.id);
-          ownBlock.replaceChildren(...(await ownParts()));
-          toast('Foto verwijderd');
-        },
-      })));
-
-    const note = el('textarea', {
-      class: 'field', rows: 3, style: 'margin-top:10px;resize:vertical',
-      placeholder: 'Waar en wanneer gevonden? Bijvoorbeeld: wisselgeld in Lissabon, mei 2026',
-      'aria-label': 'Notitie bij deze munt',
-    });
-    note.value = (row && row.note) || '';
-    let timer = null;
-    note.addEventListener('input', () => {
-      clearTimeout(timer);
-      timer = setTimeout(async () => {
-        await db.setNote(coin.id, note.value);
-        row = await db.get('owned', coin.id);
-      }, 600);
-    });
-    note.addEventListener('blur', () => {
-      clearTimeout(timer);
-      db.setNote(coin.id, note.value);
-    });
-    parts.push(note);
-    return parts;
-  }
-  ownBlock.replaceChildren(...(await ownParts()));
-
-  // -- specificaties
-  const specs = el('div', { class: 'specs' },
-    spec('Land', coin.issuerName),
-    spec(coin.type === 'regular' ? 'In omloop' : 'Jaar van uitgifte', coin.yearLabel),
-    spec('Soort', coin.type === 'regular' ? 'Reguliere nationale zijde' : 'Herdenkingsmunt'),
-    coin.jointName ? spec('Gezamenlijke uitgifte', coin.jointName) : null,
-    spec('Oplage', formatMintage(coin)),
-    spec('Uitgegeven', coin.issueDate),
-    spec('Randschrift', coin.edge));
-
-  // -- keerzijde: die is voor alle 2-euromunten gelijk, maar er zijn twee ontwerpen
-  const sides = commonSides(coin);
-  const keerzijde = el('div', {});
-  for (const zijde of sides) {
-    keerzijde.append(el('div', { class: 'side-row' },
-      el('img', { src: `img/thumb/${zijde.id}.webp`, alt: 'De gemeenschappelijke zijde', width: 84, height: 84, loading: 'lazy' }),
-      el('div', {}, el('h4', { text: zijde.naam }), el('p', { text: zijde.tekst }))));
-  }
-  if (sides.length > 1) {
-    keerzijde.append(el('p', { class: 'prose', style: 'margin:10px 0 0;font-size:13px',
-      text: 'Deze munt is in beide ontwerpen geslagen; welke jij hebt, hangt af van het jaartal op je exemplaar.' }));
-  }
-
-  // -- fysieke kenmerken, gelijk voor elke 2-euromunt
-  const fysiek = el('div', { class: 'specs' });
-  for (const [k, v] of PHYSICAL) {
-    fysiek.append(el('div', {}, el('div', { class: 'k', text: k }), el('div', { class: 'v', text: v })));
-  }
+  // -- gezamenlijke uitgifte: hetzelfde ontwerp in andere landen
+  const familie = cat.siblings(coin);
+  const heb = familie.filter((c) => rows.has(c.id)).length;
 
   const zeldzaam = mintageContext(coin, cat.coins());
 
   root.append(
-    hero,
+    hero, bijschrift,
     el('div', { class: 'detail-head' },
-      el('h2', {}, el('img', { class: 'coin-flag', src: flagSrc(coin.issuer), alt: '', style: 'width:20px;height:13px;margin-right:7px' }), coin.title),
-      el('p', { text: `${coin.issuerName} · ${coin.yearLabel}` })),
-    toggle,
-    ownBlock,
-    el('p', { class: 'section-title', text: 'Wat staat erop' }),
-    el('div', { class: 'prose' }, ...coin.description.split(/\n{2,}/).filter(Boolean).map((p) => el('p', { text: p }))),
-    specs,
-    zeldzaam && el('p', { class: 'section-title', text: 'Hoe zeldzaam is dit?' }),
-    zeldzaam && el('div', { class: 'card' },
-      el('span', { class: 'rarity', text: zeldzaam.oordeel }),
-      el('p', { class: 'prose', style: 'margin:8px 0 0', text: zeldzaam.zin })),
-    el('p', { class: 'section-title', text: 'Keerzijde: de gemeenschappelijke zijde' }),
-    el('p', { class: 'prose', style: 'margin:0 0 4px;font-size:13.5px',
-      text: 'De achterkant is bij alle euromunten hetzelfde; alleen de voorkant verschilt per land.' }),
-    keerzijde,
-    el('p', { class: 'section-title', text: 'Fysieke kenmerken' }),
-    fysiek,
-    el('p', { class: 'section-title', text: 'Bron' }),
-    el('p', { class: 'prose' },
-      'Beschrijving en afbeelding: Europese Centrale Bank. ',
-      el('a', { href: coin.sourceUrl, target: '_blank', rel: 'noopener', text: 'Bekijk op ecb.europa.eu' })),
-    original(coin),
-  );
+      el('h2', { text: coin.title }),
+      el('p', {}, flag(coin.issuer, 20), `${coin.issuerName} · ${coin.yearLabel}`)),
+    toggle, ownBlock,
+    kop('Wat staat erop'),
+    el('div', { class: 'prose' }, alineas(coin.description)),
+    tabel([
+      [coin.type === 'regular' ? 'In omloop' : 'Uitgegeven', coin.type === 'regular' ? coin.yearLabel : coin.issueDate || coin.yearLabel],
+      ['Soort', coin.type === 'regular' ? 'Reguliere nationale zijde' : 'Herdenkingsmunt'],
+      ['Oplage', formatMintage(coin)],
+      ['Zeldzaamheid', zeldzaam && [el('span', { class: 'rarity', text: zeldzaam.oordeel }), el('small', { text: zeldzaam.zin })]],
+      ['Randschrift', coin.edge],
+    ]));
+
+  if (familie.length) {
+    root.append(kop('Zelfde ontwerp, ander land'),
+      el('p', { class: 'hint', text: `${coin.jointName}: ${heb} van de ${familie.length} andere landen in bezit.` }),
+      el('div', { class: 'chip-row' }, familie.map((c) => el('a', {
+        class: 'chip' + (rows.has(c.id) ? ' on' : ''), href: `#/munt/${c.id}`,
+        'aria-label': `${c.issuerName}, ${rows.has(c.id) ? 'in bezit' : 'nog niet in bezit'}`,
+      }, flag(c.issuer, 20), c.issuer))));
+  }
+
+  root.append(
+    uitklap('De gemeenschappelijke zijde',
+      el('p', { text: 'De achterkant is bij alle euromunten hetzelfde; alleen de voorkant verschilt per land.' }),
+      sides.map((z) => el('div', { class: 'side-row' },
+        el('img', { src: `img/thumb/${z.id}.webp`, alt: '', width: 84, height: 84, loading: 'lazy' }),
+        el('div', {}, el('h4', { text: z.naam }), el('p', { text: z.tekst })))),
+      sides.length > 1 && el('p', { text: 'Deze munt is in beide ontwerpen geslagen; welke jij hebt, hangt af van het jaartal op je exemplaar.' })),
+    uitklap('Fysieke kenmerken', tabel(PHYSICAL)),
+    coin.descriptionEn
+      ? uitklap('Originele ECB-tekst (Engels)', el('p', { class: 'muted', text: coin.titleEn }), alineas(coin.descriptionEn))
+      : '',                                      // append() zou 'undefined' als tekst neerzetten
+    el('p', { class: 'source' }, 'Tekst en afbeelding: Europese Centrale Bank. ',
+      el('a', { href: coin.sourceUrl, target: '_blank', rel: 'noopener', text: 'Bekijk op ecb.europa.eu' })));
+
+  return () => bewaarNotitie();
 }

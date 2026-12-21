@@ -3,3 +3,6 @@
 cache/
 __pycache__/
 *.pyc
+
+# Persoonlijke back-ups horen niet in een openbare repo.
+muntenmap-backup-*

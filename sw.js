@@ -7,7 +7,7 @@
 //
 // Verhoog VERSION bij elke wijziging aan de app; oude caches worden dan opgeruimd.
 
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL_CACHE = `muntenmap-shell-${VERSION}`;
 const BULK_CACHE = 'muntenmap-bulk';   // muntfoto's
 
@@ -44,7 +44,10 @@ self.addEventListener('install', (event) => {
     // cache. Met cache 'reload' halen we gegarandeerd verse bestanden op.
     await Promise.all([...SHELL, ...FLAGS].map(async (url) => {
       const res = await fetch(url, { cache: 'reload' });
-      if (res.ok) await cache.put(url, res);
+      // Ontbreekt er een bestand, dan gaat de installatie niet door en blijft de vorige
+      // versie draaien. Een halve app zou zonder bereik niet meer openen.
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      await cache.put(url, res);
     }));
     self.skipWaiting();
   })());
@@ -75,6 +78,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;    // laat ecb.europa.eu-links met rust
+  if (req.cache === 'reload') return;                 // vraagt uitdrukkelijk om een vers bestand
 
   // Navigeren binnen de app: altijd de app shell teruggeven.
   if (req.mode === 'navigate') {
@@ -98,8 +102,10 @@ self.addEventListener('fetch', (event) => {
     try {
       const res = await fetch(req);
       if (res.ok) {
-        const cache = await caches.open(isBulk(url) ? BULK_CACHE : SHELL_CACHE);
-        cache.put(req, res.clone());
+        const kopie = res.clone();
+        // waitUntil: anders mag de browser stoppen voordat de kopie is weggeschreven.
+        event.waitUntil(caches.open(isBulk(url) ? BULK_CACHE : SHELL_CACHE)
+          .then((cache) => cache.put(req, kopie)).catch(() => {}));
       }
       return res;
     } catch (err) {

@@ -1,8 +1,9 @@
 // Voortgang: totalen, een schematische kaart van Europa en de stand per jaar.
 
 import * as cat from '../catalog.js';
-import { ownedIds, ownedMap } from '../db.js';
-import { bar, el, flagSrc } from '../ui.js';
+import { aantal, ownedMap } from '../db.js';
+import { bar, el, flag, kop, plural, strip } from '../ui.js';
+import { zoekOp } from './zoek.js';
 
 // Schematische kaart: elk land een even groot vakje op een ruwweg geografische
 // plek. Bewust geen echte kaart - Vaticaanstad en Monaco zouden dan onzichtbaar
@@ -16,78 +17,69 @@ const MAP = [
   ['ES', 'AD', 'MC', 'VA', 'MT', 'CY'],
 ];
 
-const EMPTY = [27, 25, 19];
+const EMPTY = [34, 31, 24];
 const FULL = [217, 179, 80];
-
 const mix = (t) => `rgb(${EMPTY.map((c, i) => Math.round(c + (FULL[i] - c) * t)).join(',')})`;
 
 export async function view(root, setHead) {
-  const [owned, rows] = await Promise.all([ownedIds(), ownedMap()]);
+  const owned = await ownedMap();
   const coins = cat.coins();
   const total = coins.length;
-  const have = coins.filter((c) => owned.has(c.id)).length;
+  const mijn = coins.filter((c) => owned.has(c.id));
   const progress = cat.progressByCountry(owned);
-  const complete = [...progress.values()].filter((p) => p.total && p.have === p.total).length;
+  const landen = cat.issuers().map((iss) => ({ iss, ...progress.get(iss.code) }));
+  const complete = landen.filter((p) => p.have === p.total).length;
+  const dubbel = mijn.reduce((n, c) => n + aantal(owned.get(c.id)) - 1, 0);
 
-  setHead('Voortgang', `${have} van ${total} munten`, `${Math.round((have / total) * 100)}%`);
+  setHead('Voortgang', `${mijn.length} van ${total} munten`, mijn.length / total);
 
   // -- kerncijfers
+  const stat = (getal, label) => el('div', { class: 'stat' }, el('b', { text: getal }), el('span', { text: label }));
   root.append(el('div', { class: 'stat-row' },
-    el('div', { class: 'stat' }, el('b', { text: have }), el('span', { text: 'in bezit' })),
-    el('div', { class: 'stat' }, el('b', { text: total - have }), el('span', { text: 'nog te gaan' })),
-    el('div', { class: 'stat' }, el('b', { text: `${complete}/${cat.issuers().length}` }), el('span', { text: 'landen compleet' }))));
+    stat(mijn.length, 'in bezit'),
+    stat(total - mijn.length, 'nog te gaan'),
+    stat(complete, complete === 1 ? 'land compleet' : 'landen compleet'),
+    dubbel > 0 && stat(dubbel, 'dubbel')));
 
   // -- kaart
-  root.append(el('p', { class: 'section-title', text: 'Europa' }));
   const map = el('div', { class: 'map', style: `grid-template-columns:repeat(${MAP[0].length},1fr)` });
-  for (const line of MAP) {
-    for (const code of line) {
-      if (!code) { map.append(el('div', {})); continue; }
-      const p = progress.get(code);
-      const t = p.total ? p.have / p.total : 0;
-      map.append(el('a', {
-        class: 'map-cell' + (t > 0.05 ? ' filled' : ''),
-        href: `#/land/${code}`,
-        style: t > 0.05 ? `background:${mix(t)}` : '',
-        title: `${cat.issuer(code).name}: ${p.have} van ${p.total}`,
-        'aria-label': `${cat.issuer(code).name}, ${p.have} van ${p.total} munten`,
-      }, el('span', { text: code })));
-    }
+  for (const code of MAP.flat()) {
+    if (!code) { map.append(el('div', {})); continue; }
+    const p = progress.get(code);
+    const t = p.total ? p.have / p.total : 0;
+    map.append(el('a', {
+      class: 'map-cell' + (t > 0.5 ? ' licht' : '') + (t === 1 ? ' vol' : ''),
+      href: `#/land/${code}`,
+      style: `background:${mix(t)}`,
+      'aria-label': `${cat.issuer(code).name}, ${p.have} van ${p.total} munten`,
+    }, el('b', { text: code }), el('span', { text: `${p.have}/${p.total}` })));
   }
-  root.append(map, el('div', { class: 'legend' },
-    el('span', { text: 'leeg' }), el('i', {}), el('span', { text: 'compleet' })));
+  root.append(kop('Europa'), map);
 
-  // -- laatst toegevoegd
-  const recent = [...rows.values()]
-    .filter((r) => r.ownedAt)
-    .sort((a, b) => b.ownedAt.localeCompare(a.ownedAt))
-    .slice(0, 6)
-    .map((r) => cat.byId(r.coinId))
-    .filter(Boolean);
-
-  if (recent.length) {
-    root.append(el('p', { class: 'section-title', text: 'Laatst toegevoegd' }));
-    const list = el('div', { class: 'country-list' });
-    for (const c of recent) {
-      list.append(el('a', { class: 'country', href: `#/munt/${c.id}`, style: 'grid-template-columns:32px 1fr' },
-        el('img', { src: flagSrc(c.issuer), alt: '', width: 32, height: 21 }),
+  // -- waar ben je er bijna?
+  const bijna = landen.filter((p) => p.have && p.have < p.total)
+    .sort((a, b) => (a.total - a.have) - (b.total - b.have)).slice(0, 3);
+  if (bijna.length) {
+    root.append(kop('Bijna compleet'), el('div', { class: 'rows' }, bijna.map((p) =>
+      el('a', { class: 'row', href: `#/land/${p.iss.code}` },
+        flag(p.iss.code, 32),
         el('div', {},
-          el('div', { class: 'country-name', text: c.title }),
-          el('div', { class: 'country-sub', text: `${c.issuerName} · ${c.yearLabel}` }))));
-    }
-    root.append(list);
+          el('div', { class: 'row-name', text: p.iss.name }),
+          el('div', { class: 'row-sub', text: `nog ${plural(p.total - p.have, 'munt', 'munten')} te gaan` })),
+        el('span', { class: 'row-count' }, el('b', { text: p.have }), ` / ${p.total}`)))));
+  }
+
+  // -- zeldzaamste munten, gemeten naar oplage
+  const zeldzaam = mijn.filter((c) => c.mintage).sort((a, b) => a.mintage - b.mintage).slice(0, 10);
+  if (zeldzaam.length >= 3) {
+    root.append(kop('Je munten met de kleinste oplage'),
+      strip(zeldzaam, (c) => c.mintage.toLocaleString('nl-NL')));
   }
 
   // -- per jaar
-  root.append(el('p', { class: 'section-title', text: 'Herdenkingsmunten per jaar' }));
-  const yearRows = el('div', { class: 'year-rows' });
-  for (const [year, p] of cat.progressByYear(owned)) {
-    yearRows.append(el('a', { class: 'year-row', href: `#/zoek` , onclick: () => {
-      sessionStorage.setItem('zoekstate', JSON.stringify({ countries: [], years: [year], text: '' }));
-    } },
-      el('span', { text: year }),
-      bar(p.have, p.total),
-      el('b', { text: `${p.have}/${p.total}` })));
-  }
-  root.append(yearRows);
+  root.append(kop('Herdenkingsmunten per jaar'), el('div', { class: 'year-rows' },
+    cat.progressByYear(owned).map(([year, p]) => el('a', {
+      class: 'year-row', href: '#/zoek', onclick: () => zoekOp({ years: [year] }),
+      'aria-label': `${year}: ${p.have} van ${p.total} munten`,
+    }, el('span', { text: year }), bar(p.have, p.total), el('b', { text: `${p.have}/${p.total}` })))));
 }

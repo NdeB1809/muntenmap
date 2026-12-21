@@ -43,6 +43,9 @@ ISSUERS = [
     ("VA", "Vaticaanstad", 2002),
 ]
 
+# Het album staat op Nederlandse landnaam, niet op landcode.
+ISSUERS.sort(key=lambda row: row[1])
+
 JOINT_NAMES = {
     "verdrag-van-rome-2007": "50 jaar Verdrag van Rome",
     "emu-10-jaar-2009": "10 jaar Economische en Monetaire Unie",
@@ -111,6 +114,25 @@ def load_translations():
     return out
 
 
+def check_ids_stable(coins):
+    """Elk munt-id dat ooit is uitgegeven moet blijven bestaan.
+
+    Aan die id's hangen de vinkjes, notities en foto's op de telefoon. Past de ECB een
+    titel aan, dan verandert het afgeleide id mee en zou de munt stilletjes uit de
+    verzameling vallen. Daarom stopt het bouwen hier, tot het oude id in
+    data/aliases.json naar het nieuwe verwijst.
+    """
+    path = ROOT / "data" / "coins.json"
+    if not path.exists():
+        return
+    now = {c["id"] for c in coins}
+    aliases = load("aliases.json")
+    gone = [c["id"] for c in load("coins.json")["coins"]
+            if c["id"] not in now and aliases.get(c["id"]) not in now]
+    if gone:
+        raise SystemExit("deze munt-id's zouden verdwijnen; zet ze eerst in data/aliases.json: %s" % gone)
+
+
 def main():
     regular = load("regular.json")
     comm = load("commemorative.json")
@@ -138,6 +160,7 @@ def main():
     ids = [c["id"] for c in coins]
     if len(ids) != len(set(ids)):
         raise SystemExit("dubbele munt-ids in de samengevoegde catalogus")
+    check_ids_stable(coins)
 
     for c in coins:
         c["issueDateEn"] = c["issueDate"]

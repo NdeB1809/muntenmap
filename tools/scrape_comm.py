@@ -13,7 +13,9 @@ from ecb_common import (CACHE, ECB, ROOT, country_code, fetch, parse_volume,
 
 YEAR_URL = ECB + "/euro/coins/comm/html/comm_{y}.en.html"
 
-LABELS = r"(Feature|Description|Issuing volume|Estimated issuing volume|Issuing date)"
+# Tussen de twee woorden van een label kan een regelafbreking staan; dat kostte ons eerder
+# de oplage of datum van zes munten uit 2024.
+LABELS = r"(Feature|Description|(?:Estimated\s+)?Issuing\s+volume|Issuing\s+date)"
 # De ECB is slordig met deze labels: de dubbele punt staat soms binnen en soms
 # buiten de <strong>, met &nbsp;'s op willekeurige plekken ertussen.
 _NB = r"(?:\s|&nbsp;|&#160;)*"
@@ -43,6 +45,10 @@ JOINT_SLUG = {
 }
 
 
+def label_key(raw: str) -> str:
+    return " ".join(raw.lower().split()).replace("estimated issuing volume", "issuing volume")
+
+
 def parse_fields(chunk: str) -> dict:
     """Haalt Feature/Description/Issuing volume/Issuing date uit een content-box."""
     start = chunk.find('<div class="content-box">')
@@ -54,7 +60,7 @@ def parse_fields(chunk: str) -> dict:
     out, hits = {}, list(MARKER.finditer(body))
     for i, m in enumerate(hits):
         end = hits[i + 1].start() if i + 1 < len(hits) else len(body)
-        key = m.group(1).lower().replace("estimated issuing volume", "issuing volume")
+        key = label_key(m.group(1))
         out[key] = text_of(body[m.end():end])
 
     # Labels die niet in <strong> stonden alsnog uit de platte tekst vissen.
@@ -66,7 +72,7 @@ def parse_fields(chunk: str) -> dict:
         out[key] = value[:parts[0].start()].strip()
         for i, m in enumerate(parts):
             end = parts[i + 1].start() if i + 1 < len(parts) else len(value)
-            k = m.group(1).lower().replace("estimated issuing volume", "issuing volume")
+            k = label_key(m.group(1))
             out.setdefault(k, value[m.end():end].strip())
     return {k: v for k, v in out.items() if v}
 
